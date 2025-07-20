@@ -1,0 +1,202 @@
+const { DataTypes } = require('sequelize');
+const bcrypt = require('bcryptjs');
+const { sequelize } = require('../config/database');
+
+const User = sequelize.define('User', {
+  id: {
+    type: DataTypes.INTEGER,
+    primaryKey: true,
+    autoIncrement: true
+  },
+  username: {
+    type: DataTypes.STRING,
+    allowNull: false,
+    unique: true,
+    validate: {
+      len: [3, 20]
+    }
+  },
+  email: {
+    type: DataTypes.STRING,
+    allowNull: false,
+    unique: true,
+    validate: {
+      isEmail: true
+    }
+  },
+  password: {
+    type: DataTypes.STRING,
+    allowNull: false,
+    validate: {
+      len: [6, 100]
+    }
+  },
+  avatar: {
+    type: DataTypes.STRING,
+    defaultValue: 'default-avatar.png'
+  },
+  
+  // Character progression
+  level: {
+    type: DataTypes.INTEGER,
+    defaultValue: 1
+  },
+  experience: {
+    type: DataTypes.INTEGER,
+    defaultValue: 0
+  },
+  
+  // Career path and skills
+  career: {
+    type: DataTypes.ENUM('soldier', 'entrepreneur', 'trader', 'politician'),
+    defaultValue: 'soldier'
+  },
+  
+  // Skills as JSON
+  skills: {
+    type: DataTypes.JSON,
+    defaultValue: {
+      combat: 1,
+      leadership: 1,
+      diplomacy: 1,
+      economics: 1,
+      technology: 1,
+      survival: 1
+    }
+  },
+  
+  // Character traits as JSON
+  traits: {
+    type: DataTypes.JSON,
+    defaultValue: []
+  },
+  
+  // Resources as JSON
+  resources: {
+    type: DataTypes.JSON,
+    defaultValue: {
+      credits: 1000,
+      energy: 100,
+      materials: 50,
+      influence: 10
+    }
+  },
+  
+  // Territory and position
+  currentTerritoryId: {
+    type: DataTypes.INTEGER,
+    allowNull: true
+  },
+  
+  // Political positions as JSON
+  politicalPositions: {
+    type: DataTypes.JSON,
+    defaultValue: []
+  },
+  
+  // Combat stats as JSON
+  combatStats: {
+    type: DataTypes.JSON,
+    defaultValue: {
+      attack: 10,
+      defense: 10,
+      health: 100,
+      maxHealth: 100,
+      energy: 50,
+      maxEnergy: 50
+    }
+  },
+  
+  // Alliance and faction info
+  allianceId: {
+    type: DataTypes.INTEGER,
+    allowNull: true
+  },
+  faction: {
+    type: DataTypes.ENUM('neutral', 'rebel', 'loyalist', 'merchant'),
+    defaultValue: 'neutral'
+  },
+  
+  // Game state
+  isOnline: {
+    type: DataTypes.BOOLEAN,
+    defaultValue: false
+  },
+  lastActive: {
+    type: DataTypes.DATE,
+    defaultValue: DataTypes.NOW
+  },
+  
+  // Settings as JSON
+  settings: {
+    type: DataTypes.JSON,
+    defaultValue: {
+      notifications: true,
+      privacy: 'alliance'
+    }
+  },
+  
+  // Statistics as JSON
+  stats: {
+    type: DataTypes.JSON,
+    defaultValue: {
+      battlesWon: 0,
+      battlesLost: 0,
+      territoriesCaptured: 0,
+      electionsWon: 0,
+      totalEarnings: 0,
+      timePlayed: 0
+    }
+  }
+}, {
+  timestamps: true,
+  hooks: {
+    beforeCreate: async (user) => {
+      if (user.password) {
+        const salt = await bcrypt.genSalt(10);
+        user.password = await bcrypt.hash(user.password, salt);
+      }
+    },
+    beforeUpdate: async (user) => {
+      if (user.changed('password')) {
+        const salt = await bcrypt.genSalt(10);
+        user.password = await bcrypt.hash(user.password, salt);
+      }
+    }
+  }
+});
+
+// Instance methods
+User.prototype.comparePassword = async function(candidatePassword) {
+  return bcrypt.compare(candidatePassword, this.password);
+};
+
+User.prototype.getTotalSkillPoints = function() {
+  return Object.values(this.skills).reduce((sum, skill) => sum + skill, 0);
+};
+
+User.prototype.getCombatPower = function() {
+  return this.combatStats.attack + this.combatStats.defense + (this.skills.combat * 5);
+};
+
+User.prototype.addExperience = function(amount) {
+  this.experience += amount;
+  
+  // Simple leveling system
+  const newLevel = Math.floor(this.experience / 1000) + 1;
+  if (newLevel > this.level) {
+    this.level = newLevel;
+    return { leveledUp: true, newLevel };
+  }
+  
+  return { leveledUp: false };
+};
+
+// Associations
+User.associate = (models) => {
+  User.belongsTo(models.Territory, { as: 'currentTerritory', foreignKey: 'currentTerritoryId' });
+  User.belongsTo(models.Alliance, { as: 'alliance', foreignKey: 'allianceId' });
+  User.hasMany(models.Territory, { as: 'ownedTerritories', foreignKey: 'ownerId' });
+};
+
+module.exports = User; 

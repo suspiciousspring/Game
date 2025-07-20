@@ -1,0 +1,275 @@
+const express = require('express');
+const bcrypt = require('bcryptjs');
+const jwt = require('jsonwebtoken');
+const { Op } = require('sequelize'); // Import Op here
+const User = require('../models/User');
+const Territory = require('../models/Territory');
+
+const router = express.Router();
+
+// Register new user
+router.post('/register', async (req, res) => {
+  console.log('Register request body:', req.body); // Log incoming register data
+  try {
+    const { username, email, password, career } = req.body;
+
+    // Validate input
+    if (!username || !email || !password) {
+      return res.status(400).json({ message: 'All fields are required' });
+    }
+
+    if (password.length < 6) {
+      return res.status(400).json({ message: 'Password must be at least 6 characters long' });
+    }
+
+    // Check if user already exists
+    const existingUser = await User.findOne({
+      where: {
+        [Op.or]: [{ email }, { username }]
+      }
+    });
+
+    if (existingUser) {
+      return res.status(400).json({ message: 'User already exists' });
+    }
+
+    // Create new user
+    const user = await User.create({
+      username,
+      email,
+      password,
+      career: career || 'soldier'
+    });
+
+    // Set initial territory (Nexus City)
+    const nexusCity = await Territory.findOne({ where: { name: 'Nexus City' } });
+    if (nexusCity) {
+      user.currentTerritoryId = nexusCity.id;
+      await user.save();
+    }
+
+    // Generate JWT token
+    const token = jwt.sign(
+      { userId: user.id },
+      process.env.JWT_SECRET || 'your-secret-key',
+      { expiresIn: '7d' }
+    );
+
+    // Return user data (without password)
+    const userResponse = {
+      id: user.id,
+      username: user.username,
+      email: user.email,
+      level: user.level,
+      career: user.career,
+      resources: user.resources,
+      currentTerritoryId: user.currentTerritoryId,
+      skills: user.skills,
+      stats: user.stats
+    };
+
+    res.status(201).json({
+      message: 'User registered successfully',
+      token,
+      user: userResponse
+    });
+
+  } catch (error) {
+    console.error('Registration error:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Login user
+router.post('/login', async (req, res) => {
+  console.log('Login request body:', req.body); // Log incoming login data
+  try {
+    const { email, password } = req.body;
+
+    // Validate input
+    if (!email || !password) {
+      return res.status(400).json({ message: 'Email and password are required' });
+    }
+
+    // Find user by email
+    const user = await User.findOne({ 
+      where: { email },
+      include: [{ model: Territory, as: 'currentTerritory' }]
+    });
+    
+    if (!user) {
+      return res.status(400).json({ message: 'Invalid credentials' });
+    }
+
+    // Check password
+    const isPasswordValid = await user.comparePassword(password);
+    if (!isPasswordValid) {
+      return res.status(400).json({ message: 'Invalid credentials' });
+    }
+
+    // Update last active
+    user.lastActive = new Date();
+    await user.save();
+
+    // Generate JWT token
+    const token = jwt.sign(
+      { userId: user.id },
+      process.env.JWT_SECRET || 'your-secret-key',
+      { expiresIn: '7d' }
+    );
+
+    // Return user data
+    const userResponse = {
+      id: user.id,
+      username: user.username,
+      email: user.email,
+      level: user.level,
+      career: user.career,
+      resources: user.resources,
+      currentTerritoryId: user.currentTerritoryId,
+      skills: user.skills,
+      stats: user.stats,
+      avatar: user.avatar
+    };
+
+    res.json({
+      message: 'Login successful',
+      token,
+      user: userResponse
+    });
+
+  } catch (error) {
+    console.error('Login error:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Verify token middleware
+const authenticateToken = (req, res, next) => {
+  const authHeader = req.headers['authorization'];
+  const token = authHeader && authHeader.split(' ')[1];
+
+  if (!token) {
+    return res.status(401).json({ message: 'Access token required' });
+  }
+
+  jwt.verify(token, process.env.JWT_SECRET || 'your-secret-key', (err, decoded) => {
+    if (err) {
+      return res.status(403).json({ message: 'Invalid token' });
+    }
+    req.userId = decoded.userId;
+    next();
+  });
+};
+
+// Get current user
+router.get('/me', authenticateToken, async (req, res) => {
+  try {
+    const user = await User.findByPk(req.userId, {
+      include: [
+        { model: Territory, as: 'currentTerritory' },
+        { model: Alliance, as: 'alliance' },
+        { model: Territory, as: 'ownedTerritories' }
+      ]
+    });
+
+    if (!user) {
+      return res.status(404).json({ message: 'User not found' });
+    }
+
+    const userResponse = {
+      id: user.id,
+      username: user.username,
+      email: user.email,
+      level: user.level,
+      career: user.career,
+      resources: user.resources,
+      currentTerritoryId: user.currentTerritoryId,
+      ownedTerritories: user.ownedTerritories,
+      alliance: user.alliance,
+      skills: user.skills,
+      stats: user.stats,
+      avatar: user.avatar,
+      faction: user.faction,
+      politicalPositions: user.politicalPositions
+    };
+
+    res.json({ user: userResponse });
+
+  } catch (error) {
+    console.error('Get user error:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Update user profile
+router.put('/profile', authenticateToken, async (req, res) => {
+  try {
+    const { avatar, settings } = req.body;
+    const user = await User.findByPk(req.userId);
+
+    if (!user) {
+      return res.status(404).json({ message: 'User not found' });
+    }
+
+    // Update allowed fields
+    if (avatar) user.avatar = avatar;
+    if (settings) user.settings = { ...user.settings, ...settings };
+
+    await user.save();
+
+    res.json({ message: 'Profile updated successfully', user });
+
+  } catch (error) {
+    console.error('Update profile error:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Change password
+router.put('/password', authenticateToken, async (req, res) => {
+  try {
+    const { currentPassword, newPassword } = req.body;
+    const user = await User.findByPk(req.userId);
+
+    if (!user) {
+      return res.status(404).json({ message: 'User not found' });
+    }
+
+    // Verify current password
+    const isPasswordValid = await user.comparePassword(currentPassword);
+    if (!isPasswordValid) {
+      return res.status(400).json({ message: 'Current password is incorrect' });
+    }
+
+    // Update password
+    user.password = newPassword;
+    await user.save();
+
+    res.json({ message: 'Password changed successfully' });
+
+  } catch (error) {
+    console.error('Change password error:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Logout (client-side token removal)
+router.post('/logout', authenticateToken, async (req, res) => {
+  try {
+    const user = await User.findByPk(req.userId);
+    if (user) {
+      user.isOnline = false;
+      user.lastActive = new Date();
+      await user.save();
+    }
+
+    res.json({ message: 'Logged out successfully' });
+
+  } catch (error) {
+    console.error('Logout error:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+module.exports = router; 
