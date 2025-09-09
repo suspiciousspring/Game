@@ -3,7 +3,8 @@ import { BrowserRouter as Router, Route, Switch, Link } from 'react-router-dom';
 import './App.css';
 import Login from './components/auth/Login';
 import Register from './components/auth/Register';
-import Game from './components/game/Game';
+import GameLayout from './components/layout/GameLayout';
+import ProtectedRoute from './components/auth/ProtectedRoute';
 
 function App() {
   return (
@@ -184,9 +185,7 @@ function App() {
           <Route path="/register">
             <Register />
           </Route>
-          <Route path="/game">
-            <Game />
-          </Route>
+          <ProtectedRoute path="/game" component={GameLayout} />
         </Switch>
       </div>
     </Router>

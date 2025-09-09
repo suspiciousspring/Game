@@ -1,6 +1,7 @@
-import { create } from 'zustand';
+import create from 'zustand';
 import { io } from 'socket.io-client';
 import toast from 'react-hot-toast';
+import { useAuthStore } from './authStore';
 
 const useGameStore = create((set, get) => ({
   socket: null,

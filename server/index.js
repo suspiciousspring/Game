@@ -83,9 +83,13 @@ async function initializeServer() {
     console.log('Connected to SQLite database');
     
     // Sync database models
-    await sequelize.sync({ force: false }); // Set force: true to recreate tables
+    await sequelize.sync({ force: true }); // Set force: true to recreate tables (dev only)
     console.log('Database models synchronized');
-    
+
+    // Seed countries and provinces
+    await Territory.seedCountriesAndProvinces();
+    console.log('Seeded countries and provinces');
+
     // Initialize game services
     const gameManager = new GameManager(io);
     const socketManager = new SocketManager(io, gameManager);
@@ -93,7 +97,7 @@ async function initializeServer() {
     // Start game manager
     gameManager.initialize();
     
-    const PORT = process.env.PORT || 5001;
+    const PORT = process.env.PORT || 5000;
     server.listen(PORT, () => {
       console.log(`Nexus Dominion server running on port ${PORT}`);
     });

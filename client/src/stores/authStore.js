@@ -111,7 +111,61 @@ const useAuthStore = create(
           set({ error: message });
           return { success: false, error: message };
         }
-      }
+      },
+
+      // Claim country
+      claimCountry: async (countryName) => {
+        try {
+          const response = await axios.post(`${API_BASE_URL}/game/claim-country`, {
+            countryName
+          }, {
+            headers: { Authorization: `Bearer ${get().token}` }
+          });
+          
+          // Update user with country info
+          set({ user: { ...get().user, country: countryName } });
+          return { success: true, data: response.data };
+        } catch (error) {
+          const message = error.response?.data?.message || 'Failed to claim country';
+          set({ error: message });
+          return { success: false, error: message };
+        }
+      },
+
+      // Gather resources
+      gatherResources: async () => {
+        try {
+          const response = await axios.post(`${API_BASE_URL}/game/gather-resources`, {}, {
+            headers: { Authorization: `Bearer ${get().token}` }
+          });
+          
+          // Update user resources
+          set({ user: { ...get().user, resources: response.data.resources } });
+          return { success: true, data: response.data };
+        } catch (error) {
+          const message = error.response?.data?.message || 'Failed to gather resources';
+          set({ error: message });
+          return { success: false, error: message };
+        }
+      },
+
+      // Claim additional province (for a fee)
+      claimProvince: async (countryName) => {
+        try {
+          const response = await axios.post(`${API_BASE_URL}/game/claim-province`, {
+            countryName
+          }, {
+            headers: { Authorization: `Bearer ${get().token}` }
+          });
+          // Update user credits
+          set({ user: { ...get().user, resources: { ...get().user.resources, credits: response.data.creditsLeft } } });
+          return { success: true, data: response.data };
+        } catch (error) {
+          const message = error.response?.data?.message || 'Failed to claim province';
+          set({ error: message });
+          return { success: false, error: message };
+        }
+      },
     }),
     {
       name: 'auth-storage',

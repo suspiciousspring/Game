@@ -1,189 +1,250 @@
 import React, { useState } from 'react';
-import { ComposableMap, Geographies, Geography, ZoomableGroup } from 'react-simple-maps';
-
-const geoUrl = "https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json";
+import { useAuthStore } from '../../stores/authStore';
+import { useHistory } from 'react-router-dom';
+import toast from 'react-hot-toast';
+import WorldMap from './WorldMap';
+import CountryManagement from './CountryManagement';
+import PlayerProfile from './PlayerProfile';
+import NexusCore from './NexusCore';
+import Settings from './Settings';
+import Chat from './Chat';
+import TerritoryView from './TerritoryView';
 
 function Game() {
-  const [selectedRegion, setSelectedRegion] = useState(null);
-  const [playerStats] = useState({
-    username: "Commander",
-    level: 15,
-    resources: {
-      energy: 1250,
-      materials: 850,
-      credits: 3200
-    },
-    territories: 8,
-    alliance: "Nexus Elite"
-  });
-  const [gameStats] = useState({
-    totalPlayers: 1247,
-    activeAlliances: 23,
-    worldEvents: 3
-  });
+  const { user, logout } = useAuthStore();
+  const history = useHistory();
+  const [dialog, setDialog] = useState(null);
 
-  const handleRegionClick = (geo) => {
-    setSelectedRegion({
-      name: geo.properties.name,
-      population: Math.floor(Math.random() * 10000000),
-      resources: Math.floor(Math.random() * 500),
-      controller: Math.random() > 0.7 ? playerStats.alliance : "Unclaimed",
-      status: Math.random() > 0.5 ? "Peaceful" : "Conflict"
-    });
+  const handleLogout = () => {
+    logout();
+    history.push('/login');
+    toast.success('Logged out successfully');
+  };
+
+  // Floating menu button
+  const menuButtonStyle = {
+    position: 'absolute',
+    top: 24,
+    left: 24,
+    zIndex: 2000,
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 12
+  };
+
+  // Compact dialog style - positioned on right side, taking ~1/4 to 1/2 of screen
+  const dialogStyle = {
+    position: 'fixed',
+    top: '5vh',
+    right: '2vw',
+    background: '#1a1a2e',
+    color: '#e0e0e0',
+    borderRadius: 12,
+    boxShadow: '0 4px 32px rgba(0,0,0,0.7)',
+    zIndex: 3000,
+    width: '300px !important',
+    maxWidth: '300px !important',
+    minWidth: '300px !important',
+    height: '60vh !important',
+    maxHeight: '60vh !important',
+    minHeight: '350px !important',
+    overflow: 'hidden !important',
+    padding: '0 !important',
+    border: '2px solid #0f3460',
+    boxSizing: 'border-box !important',
+    display: 'flex !important',
+    flexDirection: 'column !important',
+    resize: 'none !important'
   };
 
   return (
-    <div style={{ display: 'flex', height: '100vh', background: '#0a0a0a', color: '#e0e0e0' }}>
-      {/* Dashboard Sidebar */}
-      <div style={{ width: '320px', background: '#16213e', borderRight: '2px solid #0f3460', padding: '20px', overflowY: 'auto' }}>
-        <h2 style={{ color: '#00d4ff', marginBottom: '20px' }}>Nexus Dominion</h2>
-        {/* Player Stats */}
-        <div style={{ marginBottom: '30px' }}>
-          <h3 style={{ color: '#00d4ff', marginBottom: '15px' }}>Commander Profile</h3>
-          <div style={{ background: '#1a1a2e', padding: '15px', borderRadius: '8px' }}>
-            <p><strong>Username:</strong> {playerStats.username}</p>
-            <p><strong>Level:</strong> {playerStats.level}</p>
-            <p><strong>Alliance:</strong> {playerStats.alliance}</p>
-            <p><strong>Territories:</strong> {playerStats.territories}</p>
+    <div style={{ width: '100vw', height: '100vh', position: 'relative', background: '#0a0a0a', color: '#e0e0e0' }}>
+      {/* Floating menu */}
+      <div style={menuButtonStyle}>
+        <button onClick={() => setDialog('territory')} style={{ background: '#00d4ff', color: '#fff', border: 'none', borderRadius: 8, padding: '10px 18px', fontWeight: 600, cursor: 'pointer' }}>Territory</button>
+        <button onClick={() => setDialog('nexus')} style={{ background: '#ff6b60', color: '#fff', border: 'none', borderRadius: 8, padding: '10px 18px', fontWeight: 600, cursor: 'pointer' }}>Nexus Core</button>
+        <button onClick={() => setDialog('profile')} style={{ background: '#4ecdc4', color: '#fff', border: 'none', borderRadius: 8, padding: '10px 18px', fontWeight: 600, cursor: 'pointer' }}>Profile</button>
+        <button onClick={() => setDialog('country')} style={{ background: '#a259ff', color: '#fff', border: 'none', borderRadius: 8, padding: '10px 18px', fontWeight: 600, cursor: 'pointer' }}>Manage Country</button>
+        <button onClick={() => setDialog('chat')} style={{ background: '#ffa726', color: '#fff', border: 'none', borderRadius: 8, padding: '10px 18px', fontWeight: 600, cursor: 'pointer' }}>Chat</button>
+        <button onClick={() => setDialog('settings')} style={{ background: '#8bc34a', color: '#fff', border: 'none', borderRadius: 8, padding: '10px 18px', fontWeight: 600, cursor: 'pointer' }}>Settings</button>
+        <button onClick={handleLogout} style={{ background: '#ff4444', color: '#fff', border: 'none', borderRadius: 8, padding: '10px 18px', fontWeight: 600, cursor: 'pointer' }}>Logout</button>
+      </div>
+
+      {/* Compact Dialogs - no overlay */}
+      {dialog === 'territory' && (
+        <div style={dialogStyle}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 16px', borderBottom: '1px solid #0f3460', flexShrink: 0 }}>
+            <h3 style={{ margin: 0, color: '#00d4ff' }}>Territory</h3>
+            <button onClick={() => setDialog(null)} style={{ background: 'none', color: '#fff', border: 'none', fontSize: 22, cursor: 'pointer' }}>&times;</button>
           </div>
-        </div>
-        {/* Resources */}
-        <div style={{ marginBottom: '30px' }}>
-          <h3 style={{ color: '#00d4ff', marginBottom: '15px' }}>Resources</h3>
-          <div style={{ background: '#1a1a2e', padding: '15px', borderRadius: '8px' }}>
-            <p><strong>Energy:</strong> {playerStats.resources.energy.toLocaleString()}</p>
-            <p><strong>Materials:</strong> {playerStats.resources.materials.toLocaleString()}</p>
-            <p><strong>Credits:</strong> {playerStats.resources.credits.toLocaleString()}</p>
-          </div>
-        </div>
-        {/* Game Stats */}
-        <div style={{ marginBottom: '30px' }}>
-          <h3 style={{ color: '#00d4ff', marginBottom: '15px' }}>World Status</h3>
-          <div style={{ background: '#1a1a2e', padding: '15px', borderRadius: '8px' }}>
-            <p><strong>Active Players:</strong> {gameStats.totalPlayers.toLocaleString()}</p>
-            <p><strong>Alliances:</strong> {gameStats.activeAlliances}</p>
-            <p><strong>Active Events:</strong> {gameStats.worldEvents}</p>
-          </div>
-        </div>
-        {/* Selected Region Info */}
-        {selectedRegion && (
-          <div style={{ marginBottom: '30px' }}>
-            <h3 style={{ color: '#00d4ff', marginBottom: '15px' }}>Selected Region</h3>
-            <div style={{ background: '#1a1a2e', padding: '15px', borderRadius: '8px' }}>
-              <p><strong>Name:</strong> {selectedRegion.name}</p>
-              <p><strong>Population:</strong> {selectedRegion.population.toLocaleString()}</p>
-              <p><strong>Resources:</strong> {selectedRegion.resources}</p>
-              <p><strong>Controller:</strong> {selectedRegion.controller}</p>
-              <p><strong>Status:</strong> {selectedRegion.status}</p>
-              <button style={{
-                background: 'linear-gradient(135deg, #00d4ff 0%, #0099cc 100%)',
-                color: '#fff',
-                border: 'none',
-                padding: '8px 16px',
-                borderRadius: '4px',
-                cursor: 'pointer',
-                marginTop: '10px',
-                width: '100%'
-              }}>
-                Deploy Forces
-              </button>
+          <div style={{ 
+            flex: 1, 
+            overflow: 'hidden',
+            width: '100%',
+            maxWidth: '100%',
+            height: '100%',
+            maxHeight: '100%',
+            boxSizing: 'border-box'
+          }}>
+            <div style={{
+              width: '100%',
+              height: '100%',
+              maxWidth: '100%',
+              maxHeight: '100%',
+              overflow: 'hidden',
+              boxSizing: 'border-box'
+            }}>
+              <TerritoryView />
             </div>
           </div>
-        )}
-        {/* Quick Actions */}
-        <div>
-          <h3 style={{ color: '#00d4ff', marginBottom: '15px' }}>Quick Actions</h3>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-            <button style={{
-              background: 'linear-gradient(135deg, #00d4ff 0%, #0099cc 100%)',
-              color: '#fff',
-              border: 'none',
-              padding: '10px',
-              borderRadius: '4px',
-              cursor: 'pointer'
+        </div>
+      )}
+      {dialog === 'nexus' && (
+        <div style={dialogStyle}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 16px', borderBottom: '1px solid #0f3460', flexShrink: 0 }}>
+            <h3 style={{ margin: 0, color: '#ff6b60' }}>Nexus Core</h3>
+            <button onClick={() => setDialog(null)} style={{ background: 'none', color: '#fff', border: 'none', fontSize: 22, cursor: 'pointer' }}>&times;</button>
+          </div>
+          <div style={{ 
+            flex: 1, 
+            overflow: 'hidden',
+            width: '100%',
+            maxWidth: '100%',
+            height: '100%',
+            maxHeight: '100%',
+            boxSizing: 'border-box'
+          }}>
+            <div style={{
+              width: '100%',
+              height: '100%',
+              maxWidth: '100%',
+              maxHeight: '100%',
+              overflow: 'hidden',
+              boxSizing: 'border-box'
             }}>
-              Build Nexus Core
-            </button>
-            <button style={{
-              background: 'linear-gradient(135deg, #ff6b60 0%, #ee5a52 100%)',
-              color: '#fff',
-              border: 'none',
-              padding: '10px',
-              borderRadius: '4px',
-              cursor: 'pointer'
-            }}>
-              Launch Attack
-            </button>
-            <button style={{
-              background: 'linear-gradient(135deg, #4ecdc4 0%, #44a08d 100%)',
-              color: '#fff',
-              border: 'none',
-              padding: '10px',
-              borderRadius: '4px',
-              cursor: 'pointer'
-            }}>
-              Form Alliance
-            </button>
+              <NexusCore />
+            </div>
           </div>
         </div>
-      </div>
-      {/* Map Container */}
-      <div style={{ flex: 1, position: 'relative', background: '#0a0a0a' }}>
-        <div style={{
-          position: 'absolute',
-          top: 20,
-          left: 20,
-          background: 'rgba(22, 33, 62, 0.9)',
-          padding: '10px 15px',
-          borderRadius: '8px',
-          border: '1px solid #03460f',
-          zIndex: 1000
-        }}>
-          <h3 style={{ margin: 0, color: '#00d4ff' }}>World Map</h3>
-          <p style={{ margin: '5px 0 0 0', fontSize: '14px' }}>
-            Click on regions to view details and deploy forces
-          </p>
+      )}
+      {dialog === 'profile' && (
+        <div style={dialogStyle}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 16px', borderBottom: '1px solid #0f3460', flexShrink: 0 }}>
+            <h3 style={{ margin: 0, color: '#4ecdc4' }}>Profile</h3>
+            <button onClick={() => setDialog(null)} style={{ background: 'none', color: '#fff', border: 'none', fontSize: 22, cursor: 'pointer' }}>&times;</button>
+          </div>
+          <div style={{ 
+            flex: 1, 
+            overflow: 'hidden',
+            width: '100%',
+            maxWidth: '100%',
+            height: '100%',
+            maxHeight: '100%',
+            boxSizing: 'border-box'
+          }}>
+            <div style={{
+              width: '100%',
+              height: '100%',
+              maxWidth: '100%',
+              maxHeight: '100%',
+              overflow: 'hidden',
+              boxSizing: 'border-box'
+            }}>
+              <PlayerProfile />
+            </div>
+          </div>
         </div>
-        <ComposableMap
-          projection="geoMercator"
-          projectionConfig={{ scale: 147 }}
-          style={{ width: '100%', height: '100vh', background: '#0a0a0a' }}
-        >
-          <ZoomableGroup>
-            <Geographies geography={geoUrl}>
-              {({ geographies }) =>
-                geographies.map((geo) => (
-                  <Geography
-                    key={geo.rsmKey}
-                    geography={geo}
-                    onClick={() => handleRegionClick(geo)}
-                    style={{
-                      default: {
-                        fill: "#1a1a2e",
-                        stroke: "#0f3460",
-                        strokeWidth: 0.5,
-                        outline: "none",
-                      },
-                      hover: {
-                        fill: "#16213e",
-                        stroke: "#00d4ff",
-                        strokeWidth: 1,
-                        outline: "none",
-                      },
-                      pressed: {
-                        fill: "#0f3460",
-                        stroke: "#00d4ff",
-                        strokeWidth: 1,
-                        outline: "none",
-                      },
-                    }}
-                  />
-                ))
-              }
-            </Geographies>
-          </ZoomableGroup>
-        </ComposableMap>
+      )}
+      {dialog === 'country' && (
+        <div style={dialogStyle}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 16px', borderBottom: '1px solid #0f3460', flexShrink: 0 }}>
+            <h3 style={{ margin: 0, color: '#a259ff' }}>Manage Country</h3>
+            <button onClick={() => setDialog(null)} style={{ background: 'none', color: '#fff', border: 'none', fontSize: 22, cursor: 'pointer' }}>&times;</button>
+          </div>
+          <div style={{ 
+            flex: 1, 
+            overflow: 'hidden',
+            width: '100%',
+            maxWidth: '100%',
+            height: '100%',
+            maxHeight: '100%',
+            boxSizing: 'border-box'
+          }}>
+            <div style={{
+              width: '100%',
+              height: '100%',
+              maxWidth: '100%',
+              maxHeight: '100%',
+              overflow: 'hidden',
+              boxSizing: 'border-box'
+            }}>
+              <CountryManagement />
+            </div>
+          </div>
+        </div>
+      )}
+      {dialog === 'chat' && (
+        <div style={dialogStyle}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 16px', borderBottom: '1px solid #0f3460', flexShrink: 0 }}>
+            <h3 style={{ margin: 0, color: '#ffa726' }}>Chat</h3>
+            <button onClick={() => setDialog(null)} style={{ background: 'none', color: '#fff', border: 'none', fontSize: 22, cursor: 'pointer' }}>&times;</button>
+          </div>
+          <div style={{ 
+            flex: 1, 
+            overflow: 'hidden',
+            width: '100%',
+            maxWidth: '100%',
+            height: '100%',
+            maxHeight: '100%',
+            boxSizing: 'border-box'
+          }}>
+            <div style={{
+              width: '100%',
+              height: '100%',
+              maxWidth: '100%',
+              maxHeight: '100%',
+              overflow: 'hidden',
+              boxSizing: 'border-box'
+            }}>
+              <Chat />
+            </div>
+          </div>
+        </div>
+      )}
+      {dialog === 'settings' && (
+        <div style={dialogStyle}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 16px', borderBottom: '1px solid #0f3460', flexShrink: 0 }}>
+            <h3 style={{ margin: 0, color: '#8bc34a' }}>Settings</h3>
+            <button onClick={() => setDialog(null)} style={{ background: 'none', color: '#fff', border: 'none', fontSize: 22, cursor: 'pointer' }}>&times;</button>
+          </div>
+          <div style={{ 
+            flex: 1, 
+            overflow: 'hidden',
+            width: '100%',
+            maxWidth: '100%',
+            height: '100%',
+            maxHeight: '100%',
+            boxSizing: 'border-box'
+          }}>
+            <div style={{
+              width: '100%',
+              height: '100%',
+              maxWidth: '100%',
+              maxHeight: '100%',
+              overflow: 'hidden',
+              boxSizing: 'border-box'
+            }}>
+              <Settings />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* World Map with province functionality */}
+      <div style={{ width: '100vw', height: '100vh' }}>
+        <WorldMap key="world-map" />
       </div>
+
     </div>
   );
 }

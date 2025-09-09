@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Routes, Route, useNavigate } from 'react-router-dom';
+import { Routes, Route, useHistory } from 'react-router-dom';
 import styled, { keyframes } from 'styled-components';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
@@ -12,7 +12,8 @@ import {
   FiDollarSign,
   FiUsers,
   FiMessageSquare,
-  FiBell
+  FiBell,
+  FiRefreshCw
 } from 'react-icons/fi';
 import { useAuthStore } from '../../stores/authStore';
 import { useGameStore } from '../../stores/gameStore';
@@ -26,6 +27,7 @@ import PlayerProfile from '../game/PlayerProfile';
 import Chat from '../game/Chat';
 import Notifications from '../game/Notifications';
 import Settings from '../game/Settings';
+import CountryManagement from '../game/CountryManagement';
 
 const pulse = keyframes`
   0%, 100% { opacity: 1; }
@@ -262,7 +264,7 @@ const LogoutButton = styled(motion.button)`
 const GameLayout = () => {
   const [activeTab, setActiveTab] = useState('map');
   const [showNotifications, setShowNotifications] = useState(false);
-  const { user, logout } = useAuthStore();
+  const { user, logout, gatherResources } = useAuthStore();
   const { 
     isConnected, 
     currentTerritory, 
@@ -270,7 +272,7 @@ const GameLayout = () => {
     getNexusCore,
     disconnectGame 
   } = useGameStore();
-  const navigate = useNavigate();
+  const history = useHistory();
 
   const weather = getCurrentWeather();
   const nexusCore = getNexusCore();
@@ -278,8 +280,21 @@ const GameLayout = () => {
   const handleLogout = () => {
     disconnectGame();
     logout();
-    navigate('/login');
+    history.push('/login');
     toast.success('Logged out successfully');
+  };
+
+  const handleGatherResources = async () => {
+    try {
+      const result = await gatherResources();
+      if (result.success) {
+        toast.success('Resources gathered successfully!');
+      } else {
+        toast.error(result.error || 'Failed to gather resources');
+      }
+    } catch (error) {
+      toast.error('Failed to gather resources');
+    }
   };
 
   const navItems = [
@@ -287,6 +302,7 @@ const GameLayout = () => {
     { id: 'territory', label: 'Territory', icon: FiShield },
     { id: 'nexus', label: 'Nexus Core', icon: FiZap },
     { id: 'profile', label: 'Profile', icon: FiUser },
+    { id: 'country', label: 'Manage Country', icon: FiSettings },
     { id: 'chat', label: 'Chat', icon: FiMessageSquare },
     { id: 'settings', label: 'Settings', icon: FiSettings },
   ];
@@ -345,6 +361,27 @@ const GameLayout = () => {
             </ResourceLabel>
             <ResourceValue>{user?.resources?.influence || 0}</ResourceValue>
           </ResourceItem>
+          <button
+            style={{
+              marginTop: '1rem',
+              width: '100%',
+              padding: '0.75rem',
+              background: 'linear-gradient(135deg, #00d4ff 0%, #0099cc 100%)',
+              color: '#fff',
+              border: 'none',
+              borderRadius: '8px',
+              fontWeight: 'bold',
+              fontSize: '1rem',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '0.5rem'
+            }}
+            onClick={handleGatherResources}
+          >
+            <FiRefreshCw /> Gather Resources
+          </button>
         </ResourceBar>
       </Sidebar>
 
@@ -440,6 +477,19 @@ const GameLayout = () => {
                 style={{ height: '100%', paddingTop: '60px' }}
               >
                 <PlayerProfile />
+              </motion.div>
+            )}
+
+            {activeTab === 'country' && (
+              <motion.div
+                key="country"
+                initial={{ opacity: 0, x: 20 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: -20 }}
+                transition={{ duration: 0.3 }}
+                style={{ height: '100%', paddingTop: '60px' }}
+              >
+                <CountryManagement />
               </motion.div>
             )}
 
