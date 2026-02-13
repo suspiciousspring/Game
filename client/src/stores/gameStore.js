@@ -38,10 +38,12 @@ const useGameStore = create((set, get) => ({
 
   // Initialize game connection
   initializeGame: async () => {
-    const { token } = useAuthStore.getState();
+    const { token, getApiBaseUrl } = useAuthStore.getState();
     if (!token) return;
+    const apiUrl = getApiBaseUrl ? getApiBaseUrl() : (process.env.REACT_APP_API_URL || 'http://localhost:5000/api');
+    const socketUrl = apiUrl.replace(/\/api\/?$/, '') || 'http://localhost:5000';
 
-    const socket = io(process.env.REACT_APP_SOCKET_URL || 'http://localhost:5000', {
+    const socket = io(socketUrl, {
       auth: { token }
     });
 

@@ -93,6 +93,7 @@ async function initializeServer() {
 
     // Initialize game services
     const gameManager = new GameManager(io);
+    app.set('gameManager', gameManager);
     const socketManager = new SocketManager(io, gameManager);
     
     // Start game manager
@@ -100,7 +101,7 @@ async function initializeServer() {
     
     const PORT = process.env.PORT || 5000;
     server.listen(PORT, () => {
-      console.log(`Nexus Dominion server running on port ${PORT}`);
+      console.log(`Territory Rush server running on port ${PORT}`);
     });
     
   } catch (error) {

@@ -1,9 +1,10 @@
 const { Sequelize } = require('sequelize');
 
-// Initialize database
+const dbPath = process.env.DATABASE_PATH || './database.sqlite';
+
 const sequelize = new Sequelize({
   dialect: 'sqlite',
-  storage: './database.sqlite',
+  storage: dbPath,
   logging: false
 });
 

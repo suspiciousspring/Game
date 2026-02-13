@@ -1,12 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { useAuthStore } from '../../stores/authStore';
+import { useAuthStore, useApiBaseUrl } from '../../stores/authStore';
 import { useGameStore } from '../../stores/gameStore';
 import axios from 'axios';
 import toast from 'react-hot-toast';
 
-const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:5000/api';
-
 const TerritoryView = () => {
+  const apiBaseUrl = useApiBaseUrl();
   const { user, token, updateUser } = useAuthStore();
   const { provincesInvalidated, clearProvincesInvalidated } = useGameStore();
   const [ownedProvinces, setOwnedProvinces] = useState([]);
@@ -17,7 +16,7 @@ const TerritoryView = () => {
   const fetchProvinces = React.useCallback(async () => {
     if (!token) return;
     try {
-      const response = await axios.get(`${API_BASE_URL}/game/my-provinces`, {
+        const response = await axios.get(`${apiBaseUrl}/game/my-provinces`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       const list = response.data.provinces || [];
@@ -97,7 +96,7 @@ const TerritoryView = () => {
     }
 
     try {
-      const response = await axios.post(`${API_BASE_URL}/game/build-building`, {
+      const response = await axios.post(`${apiBaseUrl}/game/build-building`, {
         territoryId: territoryData.id,
         buildingType: buildingId
       }, {
@@ -146,7 +145,7 @@ const TerritoryView = () => {
     }
 
     try {
-      const response = await axios.post(`${API_BASE_URL}/game/upgrade-building`, {
+        const response = await axios.post(`${apiBaseUrl}/game/upgrade-building`, {
         territoryId: territoryData.id,
         buildingIndex
       }, {

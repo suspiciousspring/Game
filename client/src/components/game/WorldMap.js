@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { ComposableMap, Geographies, Geography, ZoomableGroup } from 'react-simple-maps';
 import axios from 'axios';
-import { useAuthStore } from '../../stores/authStore';
+import { useAuthStore, useApiBaseUrl } from '../../stores/authStore';
 import { useGameStore } from '../../stores/gameStore';
 import toast from 'react-hot-toast';
 
@@ -10,7 +10,6 @@ const geoUrl = "https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json";
 const ADMIN1_LOCAL = "/ne_10m_admin_1_states_provinces.geojson";
 const ADMIN1_10M_CDN = "https://cdn.jsdelivr.net/gh/nvkelso/natural-earth-vector@master/geojson/ne_10m_admin_1_states_provinces.geojson";
 const ADMIN1_50M_CDN = "https://cdn.jsdelivr.net/gh/martynafford/natural-earth-geojson@master/50m/cultural/ne_50m_admin_1_states_provinces.json";
-const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:5000/api';
 
 // Must match server game.js COUNTRY_ALIASES for consistent claiming
 const COUNTRY_ALIASES = {
@@ -73,6 +72,7 @@ async function fetchWithTimeout(url, timeoutMs = 60000) {
 }
 
 const WorldMap = () => {
+  const apiBaseUrl = useApiBaseUrl();
   const { user, claimCountry, claimProvince } = useAuthStore();
   const invalidateProvinces = useGameStore((s) => s.invalidateProvinces);
   const [provincesByKey, setProvincesByKey] = useState({});
@@ -115,7 +115,7 @@ const WorldMap = () => {
       setShowConfirm(false);
       setPendingGeo(null);
       try {
-        const response = await axios.get(`${API_BASE_URL}/game/provinces-map`);
+        const response = await axios.get(`${apiBaseUrl}/game/provinces-map`);
         setProvincesByKey(response.data.byKey || {});
       } catch (err) {
         console.error('Error fetching provinces:', err);
@@ -141,7 +141,8 @@ const WorldMap = () => {
     const province = getGeoProvince(geo);
     const record = lookupProvince(adm1, country, province);
     if (!record) return '#444';
-    if (record.ownerId) return '#00d4ff';
+    if (record.ownerId === user?.id) return '#00d4ff';
+    if (record.ownerId) return '#cc3333';
     return '#444';
   };
 
@@ -150,12 +151,14 @@ const WorldMap = () => {
     const province = getGeoProvince(geo);
     const adm1Code = getGeoAdm1Code(geo);
     if (!country) return;
+    const record = lookupProvince(adm1Code, country, province);
+    if (record?.ownerId && record.ownerId !== user?.id) return;
 
     if (!user?.country) {
       setPendingGeo({ country, province, adm1Code });
       setShowConfirm(true);
     } else {
-      setSelectedGeo({ country, province, adm1Code, record: lookupProvince(adm1Code, country, province) });
+      setSelectedGeo({ country, province, adm1Code, record });
     }
   };
 
@@ -185,7 +188,7 @@ const WorldMap = () => {
         toast.success(`Successfully claimed ${pendingGeo.province || 'a province'} in ${pendingGeo.country}!`);
         setShowConfirm(false);
         setPendingGeo(null);
-        const r = await axios.get(`${API_BASE_URL}/game/provinces-map`);
+        const r = await axios.get(`${apiBaseUrl}/game/provinces-map`);
         setProvincesByKey(r.data.byKey || {});
         invalidateProvinces();
       } else {
@@ -206,7 +209,7 @@ const WorldMap = () => {
         toast.success(`Province claimed successfully for 500 credits!`);
         setSelectedGeo(null);
         invalidateProvinces();
-        const r = await axios.get(`${API_BASE_URL}/game/provinces-map`);
+        const r = await axios.get(`${apiBaseUrl}/game/provinces-map`);
         setProvincesByKey(r.data.byKey || {});
       } else {
         toast.error(result.error || 'Failed to claim province');
@@ -307,7 +310,9 @@ const WorldMap = () => {
               <strong>Country:</strong> {selectedGeo.country}
             </div>
             <div style={{ marginBottom: 12 }}>
-              <strong>Status:</strong> {selectedGeo.record?.ownerId ? 'Claimed' : 'Unclaimed'}
+              <strong>Status:</strong> {selectedGeo.record?.ownerId
+                ? (selectedGeo.record.ownerId === user?.id ? 'Claimed by you' : 'Claimed by another player')
+                : 'Unclaimed'}
             </div>
             {!selectedGeo.record?.ownerId && user?.country && (() => {
               const credits = (user?.resources?.credits != null) ? user.resources.credits : 0;
@@ -398,7 +403,11 @@ const WorldMap = () => {
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <div style={{ width: '12px', height: '12px', background: '#00d4ff', borderRadius: '2px' }}></div>
-            <span>Claimed</span>
+            <span>Your territories</span>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <div style={{ width: '12px', height: '12px', background: '#cc3333', borderRadius: '2px' }}></div>
+            <span>Other players</span>
           </div>
         </div>
       </div>

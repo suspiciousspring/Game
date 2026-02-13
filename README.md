@@ -1,10 +1,10 @@
-# Nexus Dominion
+# Territory Rush
 
-A post-apocalyptic strategy MMO where players rebuild civilization through strategic alliances, resource management, and territorial control in a world where the Nexus Core - a mysterious energy source - influences global events.
+A strategy MMO where players claim territories, build alliances, and compete for dominance. Features the Nexus Core — a shared energy grid that influences global events.
 
 ## 🌍 Game Concept
 
-**Nexus Dominion** is a unique browser-based strategy game set in a post-apocalyptic world where players compete to rebuild civilization. Unlike traditional strategy games, Nexus Dominion features a unique "Nexus Core" system where players can influence global events through a shared energy grid, creating dynamic world-changing events that affect all players.
+**Territory Rush** is a browser-based strategy game where players conquer the world map through territorial control and alliances. The Nexus Core system lets players influence global events through a shared energy grid, creating dynamic world-changing events that affect all players.
 
 ### Key Features
 
@@ -174,7 +174,7 @@ The game's signature feature - a global energy grid that all players can interac
 
 ### Project Structure
 ```
-nexus-dominion/
+territory-rush/
 ├── server/                 # Backend code
 │   ├── models/            # Database models
 │   ├── routes/            # API routes
@@ -203,7 +203,7 @@ Nexus Dominion combines elements from:
 - **Strategy Games**: Territory control and resource management
 - **MMO Elements**: Real-time multiplayer interaction
 - **Unique Mechanics**: Nexus Core system and global events
-- **Post-Apocalyptic Setting**: Atmospheric world-building
+- **Atmospheric World-Building**: Dynamic conditions and events
 
 The game emphasizes:
 - **Player Agency**: Your actions directly impact the world
@@ -227,4 +227,4 @@ This project is licensed under the MIT License.
 
 ---
 
-**Welcome to Nexus Dominion - where your choices shape the future of civilization!** 🌍⚡ 
+**Welcome to Territory Rush — claim the world!** 🌍⚡ 

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useAuthStore } from '../../stores/authStore';
-import { useHistory } from 'react-router-dom';
+import { useHistory, Link } from 'react-router-dom';
 
 function Register() {
   const [email, setEmail] = useState('');
@@ -48,6 +48,9 @@ function Register() {
         <button type="submit">Register</button>
         {(localError || error) && <div style={{ color: 'red' }}>{localError || error}</div>}
       </form>
+      <p style={{ marginTop: 24 }}>
+        Want to try out a demo? <Link to="/demo">Start demo here</Link> (requires demo server: <code>npm run demo-server</code>)
+      </p>
     </div>
   );
 }

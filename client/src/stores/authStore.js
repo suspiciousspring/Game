@@ -2,29 +2,55 @@ import create from 'zustand';
 import { persist } from 'zustand/middleware';
 import axios from 'axios';
 
-const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:5000/api';
+const DEFAULT_API = process.env.REACT_APP_API_URL || 'http://localhost:5000/api';
+const DEMO_API = process.env.REACT_APP_DEMO_API_URL || 'http://localhost:5001/api';
 
 const useAuthStore = create(
   persist(
     (set, get) => ({
       token: null,
       user: null,
+      apiBaseUrl: null,
       isLoading: false,
       error: null,
+      authInitialized: false,
 
-      // Initialize auth from localStorage
+      getApiBaseUrl: () => get().apiBaseUrl || DEFAULT_API,
+
+      // Validate persisted token on app load; clear if invalid (e.g. server restarted)
       initializeAuth: async () => {
         const token = localStorage.getItem('token');
+        const url = localStorage.getItem('apiBaseUrl') || DEFAULT_API;
         if (token) {
           try {
-            const response = await axios.get(`${API_BASE_URL}/auth/me`, {
+            const response = await axios.get(`${url}/auth/me`, {
               headers: { Authorization: `Bearer ${token}` }
             });
-            set({ token, user: response.data.user });
+            set({ token, user: response.data.user, apiBaseUrl: url !== DEFAULT_API ? url : null, authInitialized: true });
           } catch (error) {
             localStorage.removeItem('token');
-            set({ token: null, user: null });
+            localStorage.removeItem('apiBaseUrl');
+            set({ token: null, user: null, apiBaseUrl: null, authInitialized: true });
           }
+        } else {
+          set({ authInitialized: true });
+        }
+      },
+
+      // Enter demo mode (uses demo server on port 5001)
+      enterDemoMode: async () => {
+        set({ isLoading: true, error: null });
+        try {
+          const response = await axios.post(`${DEMO_API}/auth/demo-login`, {});
+          const { token, user } = response.data;
+          localStorage.setItem('token', token);
+          localStorage.setItem('apiBaseUrl', DEMO_API);
+          set({ token, user, apiBaseUrl: DEMO_API, isLoading: false });
+          return { success: true };
+        } catch (error) {
+          const message = error.response?.data?.message || 'Demo server not running. Start with: npm run demo-server';
+          set({ error: message, isLoading: false });
+          return { success: false, error: message };
         }
       },
 
@@ -32,14 +58,16 @@ const useAuthStore = create(
       login: async (email, password) => {
         set({ isLoading: true, error: null });
         try {
-          const response = await axios.post(`${API_BASE_URL}/auth/login`, {
+          const baseUrl = get().apiBaseUrl || DEFAULT_API;
+          const response = await axios.post(`${baseUrl}/auth/login`, {
             email,
             password
           });
           
           const { token, user } = response.data;
           localStorage.setItem('token', token);
-          set({ token, user, isLoading: false });
+          localStorage.removeItem('apiBaseUrl');
+          set({ token, user, apiBaseUrl: null, isLoading: false });
           return { success: true };
         } catch (error) {
           const message = error.response?.data?.message || 'Login failed';
@@ -48,11 +76,12 @@ const useAuthStore = create(
         }
       },
 
-      // Register
+      // Register (always uses main server)
       register: async (userData) => {
         set({ isLoading: true, error: null });
         try {
-          const response = await axios.post(`${API_BASE_URL}/auth/register`, userData);
+          const baseUrl = DEFAULT_API;
+          const response = await axios.post(`${baseUrl}/auth/register`, userData);
           
           const { token, user } = response.data;
           localStorage.setItem('token', token);
@@ -67,8 +96,11 @@ const useAuthStore = create(
 
       // Logout
       logout: () => {
+        const wasDemo = get().apiBaseUrl === DEMO_API;
         localStorage.removeItem('token');
-        set({ token: null, user: null, error: null });
+        localStorage.removeItem('apiBaseUrl');
+        set({ token: null, user: null, apiBaseUrl: null, error: null });
+        return { wasDemo };
       },
 
       // Update user (safe merge - never lose existing user fields)
@@ -89,7 +121,7 @@ const useAuthStore = create(
       // Update profile
       updateProfile: async (profileData) => {
         try {
-          const response = await axios.put(`${API_BASE_URL}/auth/profile`, profileData, {
+          const response = await axios.put(`${get().getApiBaseUrl()}/auth/profile`, profileData, {
             headers: { Authorization: `Bearer ${get().token}` }
           });
           set({ user: { ...get().user, ...response.data.user } });
@@ -104,7 +136,7 @@ const useAuthStore = create(
       // Change password
       changePassword: async (currentPassword, newPassword) => {
         try {
-          await axios.put(`${API_BASE_URL}/auth/password`, {
+          await axios.put(`${get().getApiBaseUrl()}/auth/password`, {
             currentPassword,
             newPassword
           }, {
@@ -124,7 +156,7 @@ const useAuthStore = create(
           ? { countryName: arg.countryName, provinceName: arg.provinceName }
           : { countryName: arg };
         try {
-          const response = await axios.post(`${API_BASE_URL}/game/claim-country`, payload, {
+          const response = await axios.post(`${get().getApiBaseUrl()}/game/claim-country`, payload, {
             headers: { Authorization: `Bearer ${get().token}` }
           });
           const data = response.data;
@@ -151,7 +183,7 @@ const useAuthStore = create(
       // Gather resources
       gatherResources: async () => {
         try {
-          const response = await axios.post(`${API_BASE_URL}/game/gather-resources`, {}, {
+          const response = await axios.post(`${get().getApiBaseUrl()}/game/gather-resources`, {}, {
             headers: { Authorization: `Bearer ${get().token}` }
           });
           const data = response.data;
@@ -170,7 +202,7 @@ const useAuthStore = create(
           ? { countryName: arg.countryName, provinceName: arg.provinceName, adm1Code: arg.adm1Code }
           : { countryName: arg };
         try {
-          const response = await axios.post(`${API_BASE_URL}/game/claim-province`, payload, {
+          const response = await axios.post(`${get().getApiBaseUrl()}/game/claim-province`, payload, {
             headers: { Authorization: `Bearer ${get().token}` }
           });
           const data = response.data;
@@ -196,4 +228,5 @@ const useAuthStore = create(
   )
 );
 
-export { useAuthStore }; 
+export const useApiBaseUrl = () => useAuthStore(s => s.apiBaseUrl || DEFAULT_API);
+export { useAuthStore, DEFAULT_API }; 

@@ -281,8 +281,8 @@ const GameLayout = () => {
 
   const handleLogout = () => {
     disconnectGame();
-    logout();
-    history.push('/login');
+    const { wasDemo } = logout();
+    history.push(wasDemo ? '/' : '/login');
     toast.success('Logged out successfully');
   };
 
@@ -314,7 +314,7 @@ const GameLayout = () => {
     <GameContainer>
       <Sidebar>
         <SidebarHeader>
-          <GameTitle>NEXUS DOMINION</GameTitle>
+          <GameTitle>TERRITORY RUSH</GameTitle>
           <PlayerInfo>
             <PlayerLevel>Level {user?.level || 1}</PlayerLevel> • {user?.username}
           </PlayerInfo>
@@ -430,115 +430,44 @@ const GameLayout = () => {
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ duration: 0.3 }}
+          style={{ position: 'relative', height: '100%', width: '100%' }}
         >
-          <AnimatePresence mode="wait">
-            {activeTab === 'map' && (
+          {/* World map always visible, full size */}
+          <div style={{ position: 'absolute', inset: 0, paddingTop: '60px' }}>
+            <WorldMap />
+          </div>
+
+          {/* Tab panels overlay on the right third when a non-map tab is selected */}
+          <AnimatePresence>
+            {activeTab !== 'map' && (
               <motion.div
-                key="map"
+                key={activeTab}
                 initial={{ opacity: 0, x: 20 }}
                 animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: -20 }}
-                transition={{ duration: 0.3 }}
-                style={{ height: '100%', paddingTop: '60px' }}
-              >
-                <WorldMap />
-              </motion.div>
-            )}
-
-            {activeTab === 'territory' && (
-              <motion.div
-                key="territory"
-                initial={{ opacity: 0, x: 20 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: -20 }}
-                transition={{ duration: 0.3 }}
-                style={{ height: '100%', paddingTop: '60px' }}
-              >
-                <TerritoryView />
-              </motion.div>
-            )}
-
-            {activeTab === 'work' && (
-              <motion.div
-                key="work"
-                initial={{ opacity: 1 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
+                exit={{ opacity: 0, x: 20 }}
+                transition={{ duration: 0.2 }}
                 style={{
-                  height: '100%',
-                  minHeight: 300,
-                  paddingTop: '60px',
-                  padding: 24,
+                  position: 'absolute',
+                  top: 60,
+                  right: 0,
+                  bottom: 0,
+                  width: '33.33%',
+                  minWidth: 320,
                   overflowY: 'auto',
-                  background: 'linear-gradient(135deg, #0a0a12 0%, #1a1a2e 100%)',
+                  background: 'linear-gradient(135deg, rgba(10, 10, 18, 0.98) 0%, rgba(26, 26, 46, 0.98) 100%)',
+                  backdropFilter: 'blur(8px)',
+                  borderLeft: '1px solid rgba(0, 212, 255, 0.3)',
+                  padding: 24,
+                  boxShadow: '-8px 0 24px rgba(0,0,0,0.4)',
                 }}
               >
-                <Work />
-              </motion.div>
-            )}
-
-            {activeTab === 'nexus' && (
-              <motion.div
-                key="nexus"
-                initial={{ opacity: 0, x: 20 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: -20 }}
-                transition={{ duration: 0.3 }}
-                style={{ height: '100%', paddingTop: '60px' }}
-              >
-                <NexusCore />
-              </motion.div>
-            )}
-
-            {activeTab === 'profile' && (
-              <motion.div
-                key="profile"
-                initial={{ opacity: 0, x: 20 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: -20 }}
-                transition={{ duration: 0.3 }}
-                style={{ height: '100%', paddingTop: '60px' }}
-              >
-                <PlayerProfile />
-              </motion.div>
-            )}
-
-            {activeTab === 'country' && (
-              <motion.div
-                key="country"
-                initial={{ opacity: 0, x: 20 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: -20 }}
-                transition={{ duration: 0.3 }}
-                style={{ height: '100%', paddingTop: '60px' }}
-              >
-                <CountryManagement />
-              </motion.div>
-            )}
-
-            {activeTab === 'chat' && (
-              <motion.div
-                key="chat"
-                initial={{ opacity: 0, x: 20 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: -20 }}
-                transition={{ duration: 0.3 }}
-                style={{ height: '100%', paddingTop: '60px' }}
-              >
-                <Chat />
-              </motion.div>
-            )}
-
-            {activeTab === 'settings' && (
-              <motion.div
-                key="settings"
-                initial={{ opacity: 0, x: 20 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: -20 }}
-                transition={{ duration: 0.3 }}
-                style={{ height: '100%', paddingTop: '60px' }}
-              >
-                <Settings />
+                {activeTab === 'territory' && <TerritoryView />}
+                {activeTab === 'work' && <Work />}
+                {activeTab === 'nexus' && <NexusCore />}
+                {activeTab === 'profile' && <PlayerProfile />}
+                {activeTab === 'country' && <CountryManagement />}
+                {activeTab === 'chat' && <Chat />}
+                {activeTab === 'settings' && <Settings />}
               </motion.div>
             )}
           </AnimatePresence>

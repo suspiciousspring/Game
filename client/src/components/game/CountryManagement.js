@@ -1,12 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import axios from 'axios';
-import { useAuthStore } from '../../stores/authStore';
+import { useAuthStore, useApiBaseUrl } from '../../stores/authStore';
 import { useGameStore } from '../../stores/gameStore';
 import toast from 'react-hot-toast';
 
-const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:5000/api';
-
 const CountryManagement = () => {
+  const apiBaseUrl = useApiBaseUrl();
   const { token, user, gatherResources, updateUser } = useAuthStore();
   const { provincesInvalidated, clearProvincesInvalidated } = useGameStore();
   const [provinces, setProvinces] = useState([]);
@@ -17,7 +16,7 @@ const CountryManagement = () => {
     setLoading(true);
     setError(null);
     try {
-      const response = await axios.get(`${API_BASE_URL}/game/my-provinces`, {
+        const response = await axios.get(`${apiBaseUrl}/game/my-provinces`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       setProvinces(response.data.provinces);
@@ -26,7 +25,7 @@ const CountryManagement = () => {
     } finally {
       setLoading(false);
     }
-  }, [token]);
+  }, [token, apiBaseUrl]);
 
   useEffect(() => {
     if (!token) return;
@@ -45,7 +44,7 @@ const CountryManagement = () => {
       if (result.success) {
         toast.success('Resources gathered successfully!');
         // Refresh provinces
-        const response = await axios.get(`${API_BASE_URL}/game/my-provinces`, {
+        const response = await axios.get(`${apiBaseUrl}/game/my-provinces`, {
           headers: { Authorization: `Bearer ${token}` }
         });
         setProvinces(response.data.provinces);

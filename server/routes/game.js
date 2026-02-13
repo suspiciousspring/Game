@@ -210,6 +210,12 @@ router.post('/claim-province', authenticateToken, async (req, res) => {
     let province;
     if (adm1Code) {
       province = await Territory.findOne({ where: { adm1Code, ownerId: null } });
+      if (!province) {
+        const existing = await Territory.findOne({ where: { adm1Code } });
+        if (existing && existing.ownerId && existing.ownerId !== user.id) {
+          return res.status(400).json({ success: false, message: 'Already claimed by another player' });
+        }
+      }
     }
     if (!province && provinceName) {
       const provName = String(provinceName).trim();
@@ -223,6 +229,12 @@ router.post('/claim-province', authenticateToken, async (req, res) => {
           ]
         }
       });
+      if (!province && adm1Code) {
+        const existing = await Territory.findOne({ where: { adm1Code } });
+        if (existing && existing.ownerId && existing.ownerId !== user.id) {
+          return res.status(400).json({ success: false, message: 'Already claimed by another player' });
+        }
+      }
       if (!province) {
         province = await Territory.create({
           name: `${countryName} - ${provName}`,
@@ -652,7 +664,28 @@ router.post('/nexus-upgrade', authenticateToken, async (req, res) => {
   }
 });
 
-// POST /nexus-energy-action
+// GET /nexus-core - fetch current user's nexus core (per-user, individual)
+router.get('/nexus-core', authenticateToken, async (req, res) => {
+  try {
+    const user = await User.findByPk(req.userId);
+    if (!user) return res.status(404).json({ success: false, message: 'User not found' });
+
+    const nc = user.nexusCore && typeof user.nexusCore === 'object' ? user.nexusCore : {};
+    res.json({
+      success: true,
+      nexusCore: {
+        level: nc.level || 1,
+        energy: nc.energy || 0,
+        maxEnergy: nc.maxEnergy || 1000
+      }
+    });
+  } catch (error) {
+    console.error('Nexus core fetch error:', error);
+    res.status(500).json({ success: false, message: 'Server error' });
+  }
+});
+
+// POST /nexus-energy-action - donate or extract energy from user's own nexus core
 router.post('/nexus-energy-action', authenticateToken, async (req, res) => {
   try {
     const { action, amount = 50 } = req.body;
@@ -663,7 +696,9 @@ router.post('/nexus-energy-action', authenticateToken, async (req, res) => {
     const user = await User.findByPk(req.userId);
     if (!user) return res.status(404).json({ success: false, message: 'User not found' });
 
-    var playerRes = getPlayerResources(user);
+    const nc = user.nexusCore && typeof user.nexusCore === 'object' ? { ...user.nexusCore } : { level: 1, energy: 0, maxEnergy: 1000 };
+    const playerRes = getPlayerResources(user);
+
     if (action === 'donate') {
       if (playerRes.energy < amount) {
         return res.status(400).json({
@@ -673,19 +708,46 @@ router.post('/nexus-energy-action', authenticateToken, async (req, res) => {
           current: playerRes.energy
         });
       }
+      if (nc.energy + amount > (nc.maxEnergy || 1000)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Nexus core at max capacity'
+        });
+      }
       playerRes.energy -= amount;
+      nc.energy = (nc.energy || 0) + amount;
       playerRes.influence += Math.floor(amount / 10);
-    } else if (action === 'extract') {
+      if (nc.energy >= (nc.maxEnergy || 1000)) {
+        nc.level = (nc.level || 1) + 1;
+        nc.maxEnergy = 1000 + (nc.level - 1) * 500;
+        nc.energy = 0;
+      }
+      setPlayerResources(user, playerRes);
+      user.nexusCore = nc;
+    } else {
+      if ((nc.energy || 0) < amount) {
+        return res.status(400).json({
+          success: false,
+          message: 'Insufficient energy in nexus core',
+          required: amount,
+          current: nc.energy || 0
+        });
+      }
+      nc.energy = (nc.energy || 0) - amount;
       playerRes.energy += amount;
+      const influenceCost = Math.floor(amount / 10);
+      playerRes.influence = Math.max(0, playerRes.influence - influenceCost);
+      setPlayerResources(user, playerRes);
+      user.nexusCore = nc;
     }
-    setPlayerResources(user, playerRes);
 
     await user.save();
 
     res.json({
       success: true,
       message: (action === 'donate' ? 'Energy donated' : 'Energy extracted') + ' successfully',
-      resources: getPlayerResources(user)
+      resources: getPlayerResources(user),
+      nexusCore: { ...nc }
     });
   } catch (error) {
     console.error('Nexus energy action error:', error);

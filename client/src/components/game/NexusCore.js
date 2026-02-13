@@ -1,17 +1,15 @@
-import React, { useState, useEffect } from 'react';
-import { useAuthStore } from '../../stores/authStore';
+import React, { useState, useEffect, useCallback } from 'react';
+import { useAuthStore, useApiBaseUrl } from '../../stores/authStore';
 import axios from 'axios';
 import toast from 'react-hot-toast';
 
-const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:5000/api';
-
 const NexusCore = () => {
+  const apiBaseUrl = useApiBaseUrl();
   const { user, token, updateUser } = useAuthStore();
   const [nexusData, setNexusData] = useState({
-    energy: 750,
+    energy: 0,
     maxEnergy: 1000,
-    influence: 150,
-    level: 3,
+    level: 1,
     upgrades: [
       { id: 'energy_capacity', name: 'Energy Capacity', level: 3, maxLevel: 5, cost: 200 },
       { id: 'energy_regen', name: 'Energy Regeneration', level: 2, maxLevel: 5, cost: 150 },
@@ -29,6 +27,31 @@ const NexusCore = () => {
   const energy = (user && user.resources && user.resources.energy) != null ? user.resources.energy : 0;
   const influence = (user && user.resources && user.resources.influence) != null ? user.resources.influence : 0;
 
+  const fetchNexusCore = useCallback(async () => {
+    if (!token) return;
+    try {
+      const { data } = await axios.get(`${apiBaseUrl}/game/nexus-core`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (data.success && data.nexusCore) {
+        setNexusData(prev => ({
+          ...prev,
+          energy: data.nexusCore.energy ?? prev.energy,
+          maxEnergy: data.nexusCore.maxEnergy ?? prev.maxEnergy,
+          level: data.nexusCore.level ?? prev.level
+        }));
+      }
+    } catch {
+      // Keep local state on error
+    }
+  }, [token, apiBaseUrl]);
+
+  useEffect(() => {
+    fetchNexusCore();
+    const interval = setInterval(fetchNexusCore, 10000);
+    return () => clearInterval(interval);
+  }, [fetchNexusCore]);
+
   const handleUpgrade = async (upgradeId) => {
     const upgrade = nexusData.upgrades.find(u => u.id === upgradeId);
     if (!upgrade || upgrade.level >= upgrade.maxLevel) return;
@@ -38,7 +61,7 @@ const NexusCore = () => {
     }
 
     try {
-      const response = await axios.post(`${API_BASE_URL}/game/nexus-upgrade`, {
+      const response = await axios.post(`${apiBaseUrl}/game/nexus-upgrade`, {
         upgradeId
       }, {
         headers: { Authorization: `Bearer ${token}` }
@@ -81,7 +104,7 @@ const NexusCore = () => {
     }
 
     try {
-      const response = await axios.post(`${API_BASE_URL}/game/nexus-energy-action`, {
+      const response = await axios.post(`${apiBaseUrl}/game/nexus-energy-action`, {
         action,
         amount
       }, {
@@ -90,12 +113,15 @@ const NexusCore = () => {
 
       if (response.data.success) {
         updateUser({ resources: response.data.resources });
-        if (action === 'donate') {
+        if (response.data.nexusCore) {
           setNexusData(prev => ({
             ...prev,
-            energy: Math.min(prev.energy + amount, prev.maxEnergy),
-            influence: prev.influence + Math.floor(amount / 10)
+            energy: response.data.nexusCore.energy ?? prev.energy,
+            maxEnergy: response.data.nexusCore.maxEnergy ?? prev.maxEnergy,
+            level: response.data.nexusCore.level ?? prev.level
           }));
+        }
+        if (action === 'donate') {
           toast.success('Donated ' + amount + ' energy! Gained ' + Math.floor(amount / 10) + ' influence.');
         } else {
           toast.success('Extracted ' + amount + ' energy!');
@@ -143,7 +169,7 @@ const NexusCore = () => {
                 overflow: 'hidden'
               }}>
                 <div style={{ 
-                  width: `${(nexusData.energy / nexusData.maxEnergy) * 100}%`, 
+                  width: `${((nexusData.energy || 0) / (nexusData.maxEnergy || 1)) * 100}%`, 
                   height: '100%', 
                   background: '#4ecdc4',
                   transition: 'width 0.3s ease'
@@ -151,8 +177,8 @@ const NexusCore = () => {
               </div>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-              <span style={{ fontSize: '12px', color: '#ccc' }}>Influence:</span>
-              <span style={{ fontSize: '12px', color: '#a259ff', fontWeight: 'bold' }}>{nexusData.influence}</span>
+              <span style={{ fontSize: '12px', color: '#ccc' }}>Your influence:</span>
+              <span style={{ fontSize: '12px', color: '#a259ff', fontWeight: 'bold' }}>{influence}</span>
             </div>
           </div>
 

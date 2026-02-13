@@ -1,6 +1,6 @@
 #!/bin/bash
 
-echo "🚀 Starting Nexus Dominion..."
+echo "🚀 Starting Territory Rush..."
 
 # Check if Node.js is installed
 if ! command -v node &> /dev/null; then
@@ -29,6 +29,6 @@ if [ ! -f ".env" ]; then
 fi
 
 # Start the development servers
-echo "🎮 Starting Nexus Dominion servers..."
+echo "🎮 Starting Territory Rush servers..."
 echo "📊 Using SQLite database (no MongoDB required!)"
 npm run dev 

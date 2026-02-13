@@ -141,6 +141,16 @@ const User = sequelize.define('User', {
     allowNull: true
   },
 
+  // Per-user nexus core (individual, not shared)
+  nexusCore: {
+    type: DataTypes.JSON,
+    defaultValue: {
+      level: 1,
+      energy: 0,
+      maxEnergy: 1000
+    }
+  },
+
   // Settings as JSON
   settings: {
     type: DataTypes.JSON,

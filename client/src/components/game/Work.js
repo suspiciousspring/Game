@@ -1,11 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { useAuthStore } from '../../stores/authStore';
+import { useAuthStore, useApiBaseUrl } from '../../stores/authStore';
 import axios from 'axios';
 import toast from 'react-hot-toast';
 
-const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:5000/api';
-
 const Work = () => {
+  const apiBaseUrl = useApiBaseUrl();
   const { user, token, updateUser } = useAuthStore();
   const [status, setStatus] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -14,7 +13,7 @@ const Work = () => {
   const fetchStatus = async () => {
     if (!token) return;
     try {
-      const { data } = await axios.get(`${API_BASE_URL}/game/work-status`, {
+      const { data } = await axios.get(`${apiBaseUrl}/game/work-status`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       setStatus(data || { canWork: true, rewards: { credits: 50, energy: 25, materials: 15, food: 10 } });
@@ -46,7 +45,7 @@ const Work = () => {
     if (!token || loading || (status && !status.canWork)) return;
     setLoading(true);
     try {
-      const { data } = await axios.post(`${API_BASE_URL}/game/work`, {}, {
+      const { data } = await axios.post(`${apiBaseUrl}/game/work`, {}, {
         headers: { Authorization: `Bearer ${token}` }
       });
       if (data.success) {

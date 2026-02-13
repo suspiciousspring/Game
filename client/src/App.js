@@ -1,28 +1,39 @@
-import React from 'react';
-import { BrowserRouter as Router, Route, Switch, Link } from 'react-router-dom';
+import React, { useEffect } from 'react';
+import { BrowserRouter as Router, Route, Switch, Link, useLocation } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import './App.css';
 import Login from './components/auth/Login';
 import Register from './components/auth/Register';
+import DemoEntry from './components/auth/DemoEntry';
 import GameLayout from './components/layout/GameLayout';
 import ProtectedRoute from './components/auth/ProtectedRoute';
+import { useAuthStore } from './stores/authStore';
 
-function App() {
+function AppContent() {
+  const initializeAuth = useAuthStore((s) => s.initializeAuth);
+  const location = useLocation();
+  const inGame = location.pathname === '/game';
+
+  useEffect(() => {
+    initializeAuth();
+  }, [initializeAuth]);
+
   return (
-    <Router>
+    <>
       <Toaster position="top-right" toastOptions={{ duration: 4000 }} />
       <div className="App">
-        <nav className="App-nav">
-          <Link to="/">Home</Link>
-          <Link to="/login">Login</Link>
-          <Link to="/register">Register</Link>
-          <Link to="/game">Game</Link>
-        </nav>
+        {!inGame && (
+          <nav className="App-nav">
+            <Link to="/">Home</Link>
+            <Link to="/login">Login</Link>
+            <Link to="/register">Register</Link>
+          </nav>
+        )}
         <Switch>
           <Route exact path="/">
             <div className="App-header">
-              <h1>Nexus Dominion</h1>
-              <p>A post-apocalyptic strategy MMO</p>
+              <h1>Territory Rush</h1>
+              <p>Conquer the world — claim territories, build alliances</p>
               {/* Game Preview Dashboard */}
               <div style={{
                 maxWidth: '1200px',
@@ -163,7 +174,7 @@ function App() {
                   }}>
                     Join the Battle
                   </Link>
-                  <Link to="/game" style={{
+                  <Link to="/demo" style={{
                     display: 'inline-block',
                     background: 'rgba(0,212,255,0.1)',
                     color: '#00d4ff',
@@ -187,9 +198,20 @@ function App() {
           <Route path="/register">
             <Register />
           </Route>
+          <Route path="/demo">
+            <DemoEntry />
+          </Route>
           <ProtectedRoute path="/game" component={GameLayout} />
         </Switch>
       </div>
+    </>
+  );
+}
+
+function App() {
+  return (
+    <Router>
+      <AppContent />
     </Router>
   );
 }

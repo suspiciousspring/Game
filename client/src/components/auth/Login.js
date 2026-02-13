@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useAuthStore } from '../../stores/authStore';
-import { useHistory } from 'react-router-dom';
+import { useHistory, Link } from 'react-router-dom';
 
 function Login() {
   const [email, setEmail] = useState('');
@@ -32,6 +32,9 @@ function Login() {
         <button type="submit">Login</button>
         {error && <div style={{ color: 'red' }}>{error}</div>}
       </form>
+      <p style={{ marginTop: 16 }}>
+        No account yet? <Link to="/register">Register here!</Link>
+      </p>
     </div>
   );
 }

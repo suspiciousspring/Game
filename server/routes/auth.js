@@ -94,6 +94,43 @@ router.post('/register', async (req, res) => {
   }
 });
 
+// Demo login - creates/finds demo user, returns token (for demo server)
+router.post('/demo-login', async (req, res) => {
+  try {
+    let user = await User.findOne({ where: { email: 'demo@nexus-demo.local' } });
+    if (!user) {
+      user = await User.create({
+        username: 'DemoPlayer',
+        email: 'demo@nexus-demo.local',
+        password: 'demo123456',
+        career: 'soldier'
+      });
+    }
+    const token = jwt.sign(
+      { userId: user.id },
+      process.env.JWT_SECRET || 'your-secret-key',
+      { expiresIn: '24h' }
+    );
+    const userResponse = {
+      id: user.id,
+      username: user.username,
+      email: user.email,
+      level: user.level,
+      career: user.career,
+      resources: normalizeResources(user.resources),
+      currentTerritoryId: user.currentTerritoryId,
+      country: user.country,
+      skills: user.skills,
+      stats: user.stats,
+      avatar: user.avatar
+    };
+    res.json({ message: 'Demo login successful', token, user: userResponse });
+  } catch (error) {
+    console.error('Demo login error:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
 // Login user
 router.post('/login', async (req, res) => {
   console.log('Login request body:', req.body); // Log incoming login data

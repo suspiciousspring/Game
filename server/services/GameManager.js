@@ -6,7 +6,8 @@ class GameManager {
   constructor(io) {
     this.io = io;
     this.nexusCore = {
-      energy: 1000,
+      level: 1,
+      energy: 0,
       maxEnergy: 1000,
       influence: 0,
       globalEvents: [],
@@ -22,7 +23,7 @@ class GameManager {
   }
 
   async initialize() {
-    console.log('Initializing Nexus Dominion Game Manager...');
+    console.log('Initializing Territory Rush Game Manager...');
     
     // Start game update loop
     this.startUpdateLoop();
@@ -115,6 +116,10 @@ class GameManager {
       this.nexusCore.energy += 10;
       if (this.nexusCore.energy > this.nexusCore.maxEnergy) {
         this.nexusCore.energy = this.nexusCore.maxEnergy;
+        // Level up when core reaches full energy
+        this.nexusCore.level = (this.nexusCore.level || 1) + 1;
+        this.nexusCore.maxEnergy = 1000 + (this.nexusCore.level - 1) * 500;
+        this.nexusCore.energy = 0;
       }
     }
 
@@ -398,18 +403,36 @@ class GameManager {
         if (user.resources.energy >= amount && this.nexusCore.energy + amount <= this.nexusCore.maxEnergy) {
           user.resources.energy -= amount;
           this.nexusCore.energy += amount;
-          user.resources.influence += amount * 0.1;
+          user.resources.influence = (user.resources.influence || 0) + Math.floor(amount / 10);
           await user.save();
-          return { success: true, message: 'Energy donated to Nexus Core' };
+          const leveledUp = this.nexusCore.energy >= this.nexusCore.maxEnergy;
+          if (leveledUp) {
+            this.nexusCore.level = (this.nexusCore.level || 1) + 1;
+            this.nexusCore.maxEnergy = 1000 + (this.nexusCore.level - 1) * 500;
+            this.nexusCore.energy = 0;
+          }
+          return {
+            success: true,
+            message: 'Energy donated to Nexus Core',
+            nexusCore: { ...this.nexusCore },
+            resources: user.resources
+          };
         }
         break;
 
       case 'extract_energy':
         if (this.nexusCore.energy >= amount) {
           this.nexusCore.energy -= amount;
-          user.resources.energy += amount;
+          user.resources.energy = (user.resources.energy || 0) + amount;
+          const influenceCost = Math.floor(amount / 10);
+          user.resources.influence = Math.max(0, (user.resources.influence || 0) - influenceCost);
           await user.save();
-          return { success: true, message: 'Energy extracted from Nexus Core' };
+          return {
+            success: true,
+            message: 'Energy extracted from Nexus Core',
+            nexusCore: { ...this.nexusCore },
+            resources: user.resources
+          };
         }
         break;
 

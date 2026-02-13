@@ -1,11 +1,12 @@
 {
   "name": "nexus-dominion",
   "version": "1.0.0",
-  "description": "A post-apocalyptic strategy MMO where players rebuild civilization through strategic alliances and resource management",
+  "description": "A strategy MMO where players claim territories and build alliances",
   "main": "server/index.js",
   "scripts": {
     "dev": "concurrently \"npm run server\" \"npm run client\"",
     "server": "nodemon server/index.js",
+    "demo-server": "node server/demo-server.js",
     "client": "cd client && npm start",
     "build": "cd client && npm run build",
     "install-all": "npm install && cd client && npm install",
@@ -18,7 +19,7 @@
     "react",
     "nodejs"
   ],
-  "author": "Nexus Dominion Team",
+  "author": "Territory Rush Team",
   "license": "MIT",
   "dependencies": {
     "express": "^4.17.1",
