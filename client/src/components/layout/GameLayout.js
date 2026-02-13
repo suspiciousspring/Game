@@ -13,7 +13,8 @@ import {
   FiUsers,
   FiMessageSquare,
   FiBell,
-  FiRefreshCw
+  FiRefreshCw,
+  FiBriefcase
 } from 'react-icons/fi';
 import { useAuthStore } from '../../stores/authStore';
 import { useGameStore } from '../../stores/gameStore';
@@ -28,6 +29,7 @@ import Chat from '../game/Chat';
 import Notifications from '../game/Notifications';
 import Settings from '../game/Settings';
 import CountryManagement from '../game/CountryManagement';
+import Work from '../game/Work';
 
 const pulse = keyframes`
   0%, 100% { opacity: 1; }
@@ -300,6 +302,7 @@ const GameLayout = () => {
   const navItems = [
     { id: 'map', label: 'World Map', icon: FiMap },
     { id: 'territory', label: 'Territory', icon: FiShield },
+    { id: 'work', label: 'Work', icon: FiBriefcase },
     { id: 'nexus', label: 'Nexus Core', icon: FiZap },
     { id: 'profile', label: 'Profile', icon: FiUser },
     { id: 'country', label: 'Manage Country', icon: FiSettings },
@@ -452,6 +455,25 @@ const GameLayout = () => {
                 style={{ height: '100%', paddingTop: '60px' }}
               >
                 <TerritoryView />
+              </motion.div>
+            )}
+
+            {activeTab === 'work' && (
+              <motion.div
+                key="work"
+                initial={{ opacity: 1 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                style={{
+                  height: '100%',
+                  minHeight: 300,
+                  paddingTop: '60px',
+                  padding: 24,
+                  overflowY: 'auto',
+                  background: 'linear-gradient(135deg, #0a0a12 0%, #1a1a2e 100%)',
+                }}
+              >
+                <Work />
               </motion.div>
             )}
 

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import { ComposableMap, Geographies, Geography, ZoomableGroup } from 'react-simple-maps';
 import axios from 'axios';
 import { useAuthStore } from '../../stores/authStore';
@@ -6,52 +6,120 @@ import { useGameStore } from '../../stores/gameStore';
 import toast from 'react-hot-toast';
 
 const geoUrl = "https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json";
-const statesUrl = "https://cdn.jsdelivr.net/npm/us-atlas@3/states-10m.json";
-const admin1Url = "https://raw.githubusercontent.com/martynafford/natural-earth-geojson/master/50m/cultural/ne_50m_admin_1_states_provinces.json";
+// Admin-1 sources: try local (fast) first, then 10m CDN (global), fallback to 50m (4 countries)
+const ADMIN1_LOCAL = "/ne_10m_admin_1_states_provinces.geojson";
+const ADMIN1_10M_CDN = "https://cdn.jsdelivr.net/gh/nvkelso/natural-earth-vector@master/geojson/ne_10m_admin_1_states_provinces.geojson";
+const ADMIN1_50M_CDN = "https://cdn.jsdelivr.net/gh/martynafford/natural-earth-geojson@master/50m/cultural/ne_50m_admin_1_states_provinces.json";
 const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:5000/api';
 
+// Must match server game.js COUNTRY_ALIASES for consistent claiming
+const COUNTRY_ALIASES = {
+  'United States of America': 'United States',
+  'Russian Federation': 'Russia',
+  "Democratic People's Republic of Korea": 'North Korea',
+  "Lao People's Democratic Republic": 'Laos',
+  "Democratic Republic of the Congo": 'Congo',
+  "Republic of the Congo": 'Congo (Brazzaville)',
+  "United Republic of Tanzania": 'Tanzania',
+  "Côte d'Ivoire": "Cote d'Ivoire",
+  "Côte D'Ivoire": "Cote d'Ivoire",
+  'Syrian Arab Republic': 'Syria',
+  "Iran (Islamic Republic of)": 'Iran',
+  'Viet Nam': 'Vietnam',
+  'Brunei Darussalam': 'Brunei',
+  'Bolivia (Plurinational State of)': 'Bolivia',
+  'Venezuela (Bolivarian Republic of)': 'Venezuela',
+  'Republic of Korea': 'South Korea',
+  "People's Republic of China": 'China',
+  "Taiwan Province of China": 'Taiwan',
+  'The Bahamas': 'Bahamas',
+  'Republic of India': 'India',
+  'Kingdom of Norway': 'Norway',
+  'Czech Republic': 'Czechia',
+  'The Gambia': 'Gambia',
+  'Federated States of Micronesia': 'Micronesia',
+  'Republic of Moldova': 'Moldova',
+  'The former Yugoslav Republic of Macedonia': 'North Macedonia',
+};
+
+function normalizeCountryName(name) {
+  if (!name || typeof name !== 'string') return name || '';
+  const t = name.trim();
+  return COUNTRY_ALIASES[t] || t;
+}
+
+function getGeoCountry(geo) {
+  const p = geo.properties || {};
+  return normalizeCountryName(p.admin || p.adm0_name || p.name || '');
+}
+
+function getGeoProvince(geo) {
+  const p = geo.properties || {};
+  return (p.name || '').trim();
+}
+
+function getGeoAdm1Code(geo) {
+  const p = geo.properties || {};
+  return (p.adm1_code || '').trim() || null;
+}
+
+async function fetchWithTimeout(url, timeoutMs = 60000) {
+  const controller = new AbortController();
+  const id = setTimeout(() => controller.abort(), timeoutMs);
+  const res = await fetch(url, { signal: controller.signal });
+  clearTimeout(id);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+
 const WorldMap = () => {
-  const { user, claimCountry, claimProvince, token } = useAuthStore();
+  const { user, claimCountry, claimProvince } = useAuthStore();
   const invalidateProvinces = useGameStore((s) => s.invalidateProvinces);
-  const [provinces, setProvinces] = useState([]);
+  const [provincesByKey, setProvincesByKey] = useState({});
   const [loading, setLoading] = useState(true);
-  const [selectedProvince, setSelectedProvince] = useState(null);
+  const [admin1Data, setAdmin1Data] = useState(null);
+  const [selectedGeo, setSelectedGeo] = useState(null);
   const [showConfirm, setShowConfirm] = useState(false);
-  const [pendingCountry, setPendingCountry] = useState(null);
+  const [pendingGeo, setPendingGeo] = useState(null);
   const [error, setError] = useState(null);
+
+  useEffect(() => {
+    const loadAdmin1 = async () => {
+      const base = process.env.PUBLIC_URL || '';
+      const urls = [
+        base + ADMIN1_LOCAL,
+        ADMIN1_10M_CDN,
+        ADMIN1_50M_CDN,
+      ];
+      for (const url of urls) {
+        try {
+          const data = await fetchWithTimeout(url, url.includes('10m') ? 90000 : 30000);
+          if (data?.features?.length) {
+            setAdmin1Data(data);
+            return;
+          }
+        } catch (e) {
+          console.warn(`Admin-1 fetch failed for ${url}:`, e.message);
+        }
+      }
+      setAdmin1Data({ type: 'FeatureCollection', features: [] });
+    };
+    loadAdmin1();
+  }, []);
 
   useEffect(() => {
     const fetchProvinces = async () => {
       setLoading(true);
-      setError(null); // Clear any previous errors
-      setSelectedProvince(null); // Clear any selected province
-      setShowConfirm(false); // Clear any confirmation dialogs
+      setError(null);
+      setSelectedGeo(null);
+      setShowConfirm(false);
+      setPendingGeo(null);
       try {
-        // Fetch provinces for multiple countries to populate the map
-        const countries = [
-          'United States', 'Canada', 'Mexico', 'Brazil', 'Argentina', 'Chile', 'Peru', 'Colombia', 'Venezuela',
-          'United Kingdom', 'France', 'Germany', 'Spain', 'Italy', 'Netherlands', 'Belgium', 'Switzerland', 'Austria', 'Poland', 'Czech Republic',
-          'Russia', 'China', 'Japan', 'India', 'Australia', 'New Zealand', 'South Korea', 'Thailand', 'Vietnam', 'Malaysia', 'Indonesia', 'Philippines',
-          'South Africa', 'Egypt', 'Nigeria', 'Kenya', 'Morocco', 'Algeria', 'Tunisia', 'Ethiopia', 'Ghana',
-          'Turkey', 'Iran', 'Iraq', 'Saudi Arabia', 'Pakistan', 'Bangladesh', 'Myanmar', 'Sri Lanka'
-        ];
-        const allProvinces = [];
-        
-        for (const country of countries) {
-          try {
-            const response = await axios.get(`${API_BASE_URL}/game/country-provinces/${country}`);
-            if (response.data.provinces) {
-              allProvinces.push(...response.data.provinces);
-            }
-          } catch (err) {
-            console.log(`No provinces found for ${country}`);
-          }
-        }
-        
-        setProvinces(allProvinces);
+        const response = await axios.get(`${API_BASE_URL}/game/provinces-map`);
+        setProvincesByKey(response.data.byKey || {});
       } catch (err) {
         console.error('Error fetching provinces:', err);
-        setProvinces([]);
+        setProvincesByKey({});
       } finally {
         setLoading(false);
       }
@@ -59,54 +127,67 @@ const WorldMap = () => {
     fetchProvinces();
   }, []);
 
-  // Cleanup effect to clear all states when component unmounts
-  useEffect(() => {
-    return () => {
-      setError(null);
-      setSelectedProvince(null);
-      setShowConfirm(false);
-      setPendingCountry(null);
+  const lookupProvince = useMemo(() => {
+    return (adm1Code, countryName, provinceName) => {
+      if (adm1Code && provincesByKey[adm1Code]) return provincesByKey[adm1Code];
+      const nameKey = `${countryName}|${provinceName}`;
+      return provincesByKey[nameKey] || null;
     };
-  }, []);
+  }, [provincesByKey]);
 
-  const handleProvinceClick = (geo) => {
-    const countryName = geo.properties.name;
-    const countryProvinces = provinces.filter(p => p.countryName === countryName);
-    
-    if (countryProvinces.length > 0) {
-      // Find an unclaimed province in this country
-      const unclaimedProvince = countryProvinces.find(p => !p.ownerId);
-      
-      if (unclaimedProvince) {
-        if (!user?.country) {
-          // First time claiming - claim the country
-          setPendingCountry(countryName);
-          setShowConfirm(true);
-        } else {
-          // Already have a country - show province details
-          setSelectedProvince(unclaimedProvince);
-        }
-      } else {
-        // All provinces claimed - show first province details
-        setSelectedProvince(countryProvinces[0]);
-      }
-    } else {
-      // No provinces found for this country - treat as country claim
-      if (!user?.country) {
-        setPendingCountry(countryName);
+  const getProvinceColor = (geo) => {
+    const adm1 = getGeoAdm1Code(geo);
+    const country = getGeoCountry(geo);
+    const province = getGeoProvince(geo);
+    const record = lookupProvince(adm1, country, province);
+    if (!record) return '#444';
+    if (record.ownerId) return '#00d4ff';
+    return '#444';
+  };
+
+  const handleAdmin1Click = (geo) => {
+    const country = getGeoCountry(geo);
+    const province = getGeoProvince(geo);
+    const adm1Code = getGeoAdm1Code(geo);
+    if (!country) return;
+
+    if (!user?.country) {
+      setPendingGeo({ country, province, adm1Code });
       setShowConfirm(true);
-      }
+    } else {
+      setSelectedGeo({ country, province, adm1Code, record: lookupProvince(adm1Code, country, province) });
     }
   };
 
+  const handleCountryClick = (geo) => {
+    const country = normalizeCountryName(geo.properties?.name || '');
+    if (!country) return;
+    if (!user?.country) {
+      setPendingGeo({ country, province: '', adm1Code: null });
+      setShowConfirm(true);
+    } else {
+      setSelectedGeo({ country, province: country, adm1Code: null, record: null });
+    }
+  };
+
+  const buildPayload = (g) => {
+    const p = { countryName: g.country };
+    if (g.adm1Code) p.adm1Code = g.adm1Code;
+    if (g.province) p.provinceName = g.province;
+    return p;
+  };
+
   const handleConfirmCountry = async () => {
+    if (!pendingGeo) return;
     try {
-      const result = await claimCountry(pendingCountry);
+      const result = await claimCountry(buildPayload(pendingGeo));
       if (result.success) {
-        toast.success(`Successfully claimed a province in ${pendingCountry}!`);
+        toast.success(`Successfully claimed ${pendingGeo.province || 'a province'} in ${pendingGeo.country}!`);
         setShowConfirm(false);
-        // Refresh provinces
-        window.location.reload();
+        setPendingGeo(null);
+        const r = await axios.get(`${API_BASE_URL}/game/provinces-map`);
+        setProvincesByKey(r.data.byKey || {});
+        invalidateProvinces();
       } else {
         setError(result.error);
         toast.error(result.error);
@@ -117,126 +198,95 @@ const WorldMap = () => {
     }
   };
 
-  // Claim additional province for a fee
-  const handleClaimProvince = async (province) => {
+  const handleClaimProvince = async () => {
+    if (!selectedGeo) return;
     try {
-      console.log('Attempting to claim province:', province.name, 'in country:', province.countryName);
-      const result = await claimProvince(province.countryName);
-      console.log('Claim province result:', result);
-      
+      const result = await claimProvince(buildPayload(selectedGeo));
       if (result.success) {
         toast.success(`Province claimed successfully for 500 credits!`);
-        setSelectedProvince(null);
+        setSelectedGeo(null);
         invalidateProvinces();
-        
-        // Refresh only this country's provinces (one request instead of 45+)
-        try {
-          const response = await axios.get(`${API_BASE_URL}/game/country-provinces/${province.countryName}`);
-          if (response.data && response.data.provinces) {
-            setProvinces(prev => {
-              const otherProvinces = prev.filter(p => p.countryName !== province.countryName);
-              return [...otherProvinces, ...response.data.provinces];
-            });
-          }
-        } catch (refreshError) {
-          console.error('Error refreshing provinces:', refreshError);
-        }
+        const r = await axios.get(`${API_BASE_URL}/game/provinces-map`);
+        setProvincesByKey(r.data.byKey || {});
       } else {
-        const errorMsg = result.error || 'Failed to claim province';
-        toast.error(errorMsg);
-        console.error('Province claim failed:', errorMsg);
+        toast.error(result.error || 'Failed to claim province');
       }
     } catch (e) {
-      const errorMsg = e.response?.data?.message || e.response?.data?.error || e.message || 'Failed to claim province';
-      toast.error(errorMsg);
-      console.error('Province claim error:', e);
-      console.error('Error details:', e.response?.data);
+      toast.error(e.response?.data?.message || e.message || 'Failed to claim province');
     }
-  };
-
-  const getProvinceColor = (geo) => {
-    const countryName = geo.properties.name;
-    const countryProvinces = provinces.filter(p => p.countryName === countryName);
-    
-    if (countryProvinces.length === 0) {
-      return '#1a1a2e'; // No provinces - neutral
-    }
-    
-    const ownedProvinces = countryProvinces.filter(p => p.ownerId);
-    const totalProvinces = countryProvinces.length;
-    
-    if (ownedProvinces.length === 0) {
-      return '#444'; // Unclaimed provinces
-    } else if (ownedProvinces.length === totalProvinces) {
-      return '#00d4ff'; // Fully claimed
-    } else {
-      return '#4ecdc4'; // Partially claimed
-    }
-  };
-
-  const getProvinceBorderStyle = (geo) => {
-    const countryName = geo.properties.name;
-    const countryProvinces = provinces.filter(p => p.countryName === countryName);
-    
-    if (countryProvinces.length > 0) {
-      // Countries with provinces get thicker borders to show provincial divisions
-      return {
-        stroke: '#0f3460',
-        strokeWidth: 1.5,
-        strokeDasharray: countryProvinces.length > 3 ? '2,2' : 'none' // Dashed borders for countries with many provinces
-      };
-    }
-    
-    return {
-      stroke: '#0f3460',
-      strokeWidth: 0.5
-    };
   };
 
   return (
     <div style={{ width: '100%', height: '100%', position: 'relative' }}>
-      {loading && <div style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', zIndex: 1000, color: '#00d4ff' }}>Loading provinces...</div>}
-      <ComposableMap 
-        projection="geoMercator" 
-        projectionConfig={{ scale: 147 }} 
+      {loading && (
+        <div style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', zIndex: 1000, color: '#00d4ff' }}>
+          Loading map...
+        </div>
+      )}
+      {!loading && !admin1Data && (
+        <div style={{ position: 'absolute', bottom: 50, left: 20, fontSize: 11, color: '#888' }}>
+          Loading provincial borders...
+        </div>
+      )}
+      <ComposableMap
+        projection="geoMercator"
+        projectionConfig={{ scale: 147 }}
         style={{ width: '100%', height: '100%' }}
       >
         <ZoomableGroup>
-          {/* Countries Layer */}
+          {/* Country layer - clickable fallback for areas without admin-1 or small countries */}
           <Geographies geography={geoUrl}>
             {({ geographies }) =>
               geographies.map((geo) => {
-                const hasProvinces = provinces.some(p => p.countryName === geo.properties.name);
-                const color = getProvinceColor(geo);
-                const borderStyle = getProvinceBorderStyle(geo);
-                
+                const color = '#1a1a2e';
                 return (
                   <Geography
                     key={geo.rsmKey}
                     geography={geo}
-                    onClick={() => handleProvinceClick(geo)}
+                    onClick={() => handleCountryClick(geo)}
+                    style={{
+                      default: { fill: color, stroke: '#0f3460', strokeWidth: 0.5, outline: 'none', cursor: 'pointer' },
+                      hover: { fill: '#16213e', stroke: '#00d4ff', strokeWidth: 1, outline: 'none', cursor: 'pointer' },
+                      pressed: { fill: '#0f3460', stroke: '#00d4ff', strokeWidth: 1, outline: 'none', cursor: 'pointer' },
+                    }}
+                  />
+                );
+              })
+            }
+          </Geographies>
+          {/* Admin-1 layer - provinces, drawn on top, individually colored */}
+          {admin1Data && (
+          <Geographies geography={admin1Data}>
+            {({ geographies }) =>
+              geographies.map((geo, i) => {
+                const color = getProvinceColor(geo);
+                const adm1 = getGeoAdm1Code(geo);
+                return (
+                  <Geography
+                    key={adm1 || geo.rsmKey || `admin1-${i}`}
+                    geography={geo}
+                    onClick={(e) => { e.stopPropagation(); handleAdmin1Click(geo); }}
                     style={{
                       default: {
                         fill: color,
-                        stroke: borderStyle.stroke,
-                        strokeWidth: borderStyle.strokeWidth,
-                        strokeDasharray: borderStyle.strokeDasharray,
+                        stroke: '#5a8fd4',
+                        strokeWidth: 0.12,
                         outline: 'none',
-                        cursor: hasProvinces ? 'pointer' : 'default',
+                        cursor: 'pointer',
                       },
                       hover: {
-                        fill: hasProvinces ? '#16213e' : color,
-                        stroke: hasProvinces ? '#00d4ff' : borderStyle.stroke,
-                        strokeWidth: hasProvinces ? 2 : borderStyle.strokeWidth,
-                        strokeDasharray: borderStyle.strokeDasharray,
+                        fill: '#16213e',
+                        stroke: '#00d4ff',
+                        strokeWidth: 0.3,
                         outline: 'none',
+                        cursor: 'pointer',
                       },
                       pressed: {
-                        fill: hasProvinces ? '#0f3460' : color,
-                        stroke: hasProvinces ? '#00d4ff' : borderStyle.stroke,
-                        strokeWidth: hasProvinces ? 2 : borderStyle.strokeWidth,
-                        strokeDasharray: borderStyle.strokeDasharray,
+                        fill: '#0f3460',
+                        stroke: '#00d4ff',
+                        strokeWidth: 0.3,
                         outline: 'none',
+                        cursor: 'pointer',
                       },
                     }}
                   />
@@ -244,109 +294,55 @@ const WorldMap = () => {
               })
             }
           </Geographies>
-          
-          {/* US States — provincial borders within US */}
-          <Geographies geography={statesUrl}>
-            {({ geographies }) =>
-              geographies.map((geo) => (
-                <Geography
-                  key={geo.rsmKey}
-                  geography={geo}
-                  style={{
-                    default: { fill: 'transparent', stroke: '#4a6fa5', strokeWidth: 0.8, outline: 'none', pointerEvents: 'none' },
-                    hover: { fill: 'transparent', stroke: '#4a6fa5', strokeWidth: 0.8, outline: 'none', pointerEvents: 'none' },
-                    pressed: { fill: 'transparent', stroke: '#4a6fa5', strokeWidth: 0.8, outline: 'none', pointerEvents: 'none' },
-                  }}
-                />
-              ))
-            }
-          </Geographies>
-          {/* Global admin-1 (states/provinces) — provincial borders for all countries except US */}
-          <Geographies geography={admin1Url}>
-            {({ geographies }) =>
-              geographies
-                .filter((geo) => {
-                  const name = (geo.properties && geo.properties.adm0_name) || '';
-                  return name !== 'United States of America';
-                })
-                .map((geo, i) => (
-                  <Geography
-                    key={geo.rsmKey || `admin1-${i}-${(geo.properties && geo.properties.name) || ''}`}
-                    geography={geo}
-                    style={{
-                      default: { fill: 'transparent', stroke: '#4a6fa5', strokeWidth: 0.6, outline: 'none', pointerEvents: 'none' },
-                      hover: { fill: 'transparent', stroke: '#4a6fa5', strokeWidth: 0.6, outline: 'none', pointerEvents: 'none' },
-                      pressed: { fill: 'transparent', stroke: '#4a6fa5', strokeWidth: 0.6, outline: 'none', pointerEvents: 'none' },
-                    }}
-                  />
-                ))
-            }
-          </Geographies>
+          )}
         </ZoomableGroup>
       </ComposableMap>
 
       {/* Province details modal */}
-      {selectedProvince && (
+      {selectedGeo && (
         <div style={{ position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh', background: 'rgba(0,0,0,0.7)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 9999 }}>
           <div style={{ background: '#1a1a2e', padding: 32, borderRadius: 12, minWidth: 320, maxWidth: '90vw' }}>
-            <h3 style={{ color: '#00d4ff', marginBottom: 16 }}>{selectedProvince.name}</h3>
+            <h3 style={{ color: '#00d4ff', marginBottom: 16 }}>{selectedGeo.province || selectedGeo.country} ({selectedGeo.country})</h3>
             <div style={{ marginBottom: 12 }}>
-              <strong>Country:</strong> {selectedProvince.countryName}
+              <strong>Country:</strong> {selectedGeo.country}
             </div>
             <div style={{ marginBottom: 12 }}>
-              <strong>Status:</strong> {selectedProvince.ownerId ? 'Claimed' : 'Unclaimed'}
+              <strong>Status:</strong> {selectedGeo.record?.ownerId ? 'Claimed' : 'Unclaimed'}
             </div>
-            {selectedProvince.resources && (
-              <div style={{ marginBottom: 12 }}>
-                <strong>Resources:</strong>
-                <div style={{ marginLeft: 16, fontSize: '14px' }}>
-                  {Object.entries(selectedProvince.resources).map(([key, value]) => (
-                    <div key={key}>{key}: {value}</div>
-                  ))}
-                </div>
-              </div>
-            )}
-            {selectedProvince.population && (
-              <div style={{ marginBottom: 12 }}>
-                <strong>Population:</strong> {selectedProvince.population.total?.toLocaleString() || 'Unknown'}
-              </div>
-            )}
-            
-            {/* Show claim button if unclaimed and user already owns a country */}
-            {!selectedProvince.ownerId && user?.country && (() => {
+            {!selectedGeo.record?.ownerId && user?.country && (() => {
               const credits = (user?.resources?.credits != null) ? user.resources.credits : 0;
               const canAfford = credits >= 500;
               return (
                 <button
-                  onClick={() => canAfford && handleClaimProvince(selectedProvince)}
+                  onClick={() => canAfford && handleClaimProvince()}
                   disabled={!canAfford}
-                  style={{ 
-                    marginTop: 16, 
-                    background: canAfford ? '#00d4ff' : '#444', 
-                    color: '#fff', 
-                    border: 'none', 
-                    padding: '8px 16px', 
-                    borderRadius: 6, 
+                  style={{
+                    marginTop: 16,
+                    background: canAfford ? '#00d4ff' : '#444',
+                    color: '#fff',
+                    border: 'none',
+                    padding: '8px 16px',
+                    borderRadius: 6,
                     cursor: canAfford ? 'pointer' : 'not-allowed',
                     width: '100%',
-                    opacity: canAfford ? 1 : 0.6
+                    opacity: canAfford ? 1 : 0.6,
                   }}
                 >
                   {canAfford ? 'Claim for 500 credits' : `Claim for 500 credits (you have ${credits})`}
                 </button>
               );
             })()}
-            <button 
-              onClick={() => setSelectedProvince(null)} 
-              style={{ 
-                marginTop: 16, 
-                marginLeft: 12, 
-                background: '#666', 
-                color: '#fff', 
-                border: 'none', 
-                padding: '8px 16px', 
-                borderRadius: 6, 
-                cursor: 'pointer' 
+            <button
+              onClick={() => setSelectedGeo(null)}
+              style={{
+                marginTop: 16,
+                marginLeft: 12,
+                background: '#666',
+                color: '#fff',
+                border: 'none',
+                padding: '8px 16px',
+                borderRadius: 6,
+                cursor: 'pointer',
               }}
             >
               Close
@@ -355,21 +351,24 @@ const WorldMap = () => {
         </div>
       )}
 
-      {/* Country selection confirmation modal */}
-      {showConfirm && (
+      {/* First-claim confirmation modal */}
+      {showConfirm && pendingGeo && (
         <div style={{ position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh', background: 'rgba(0,0,0,0.7)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 9999 }}>
           <div style={{ background: '#1a1a2e', padding: 32, borderRadius: 12, minWidth: 320 }}>
-            <h2 style={{ color: '#00d4ff' }}>Claim a province in {pendingCountry}?</h2>
-            <p>Are you sure you want to claim a province in <b>{pendingCountry}</b>?</p>
+            <h2 style={{ color: '#00d4ff' }}>Claim {pendingGeo.province || 'a province'} in {pendingGeo.country}?</h2>
+            <p>Are you sure you want to claim <b>{pendingGeo.province || 'a province'}</b> in <b>{pendingGeo.country}</b>?</p>
             {error && <div style={{ color: 'red', marginBottom: 8 }}>{error}</div>}
             <button onClick={handleConfirmCountry} style={{ marginRight: 12, background: '#00d4ff', color: '#fff', border: 'none', padding: '8px 16px', borderRadius: 6, cursor: 'pointer' }}>
               Yes, Claim
             </button>
-            <button onClick={() => {
-              setShowConfirm(false);
-              setError(null);
-              setPendingCountry(null);
-            }} style={{ background: '#666', color: '#fff', border: 'none', padding: '8px 16px', borderRadius: 6, cursor: 'pointer' }}>
+            <button
+              onClick={() => {
+                setShowConfirm(false);
+                setError(null);
+                setPendingGeo(null);
+              }}
+              style={{ background: '#666', color: '#fff', border: 'none', padding: '8px 16px', borderRadius: 6, cursor: 'pointer' }}
+            >
               Cancel
             </button>
           </div>
@@ -377,38 +376,29 @@ const WorldMap = () => {
       )}
 
       {/* Map Legend */}
-      <div style={{ 
-        position: 'absolute', 
-        bottom: 20, 
-        left: 20, 
-        background: 'rgba(22, 33, 62, 0.9)', 
-        padding: '12px 16px', 
-        borderRadius: '8px', 
-        border: '1px solid #0f3460',
-        fontSize: '12px',
-        color: '#e0e0e0',
-        maxWidth: '200px'
-      }}>
+      <div
+        style={{
+          position: 'absolute',
+          bottom: 20,
+          left: 20,
+          background: 'rgba(22, 33, 62, 0.9)',
+          padding: '12px 16px',
+          borderRadius: '8px',
+          border: '1px solid #0f3460',
+          fontSize: '12px',
+          color: '#e0e0e0',
+          maxWidth: '200px',
+        }}
+      >
         <div style={{ marginBottom: '8px', fontWeight: 'bold', color: '#00d4ff' }}>Map Legend</div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <div style={{ width: '12px', height: '12px', background: '#444', borderRadius: '2px' }}></div>
-            <span>Unclaimed Provinces</span>
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <div style={{ width: '12px', height: '12px', background: '#4ecdc4', borderRadius: '2px' }}></div>
-            <span>Partially Claimed</span>
+            <span>Unclaimed</span>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <div style={{ width: '12px', height: '12px', background: '#00d4ff', borderRadius: '2px' }}></div>
-            <span>Fully Claimed</span>
-          </div>
-          <div style={{ marginTop: '8px', paddingTop: '8px', borderTop: '1px solid #0f3460' }}>
-            <div style={{ fontSize: '11px', color: '#ccc', marginBottom: '4px' }}>Borders</div>
-            <div style={{ fontSize: '10px', color: '#999' }}>
-              • Thick = countries with provinces; dashed = many provinces<br/>
-              • <span style={{ color: '#4a6fa5' }}>Blue lines</span> = provincial borders (US states, plus states/provinces worldwide)
-            </div>
+            <span>Claimed</span>
           </div>
         </div>
       </div>
@@ -416,4 +406,4 @@ const WorldMap = () => {
   );
 };
 
-export default WorldMap; 
+export default WorldMap;

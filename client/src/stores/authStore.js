@@ -118,12 +118,13 @@ const useAuthStore = create(
         }
       },
 
-      // Claim country
-      claimCountry: async (countryName) => {
+      // Claim country (first claim). Arg: countryName string or { countryName, provinceName }
+      claimCountry: async (arg) => {
+        const payload = typeof arg === 'object' && arg !== null
+          ? { countryName: arg.countryName, provinceName: arg.provinceName }
+          : { countryName: arg };
         try {
-          const response = await axios.post(`${API_BASE_URL}/game/claim-country`, {
-            countryName
-          }, {
+          const response = await axios.post(`${API_BASE_URL}/game/claim-country`, payload, {
             headers: { Authorization: `Bearer ${get().token}` }
           });
           const data = response.data;
@@ -132,7 +133,7 @@ const useAuthStore = create(
             set({
               user: {
                 ...current,
-                country: data.country || countryName,
+                country: data.country || payload.countryName,
                 currentTerritoryId: data.provinceId ?? current.currentTerritoryId
               }
             });
@@ -163,18 +164,19 @@ const useAuthStore = create(
         }
       },
 
-      // Claim additional province (for a fee)
-      claimProvince: async (countryName) => {
+      // Claim additional province (for a fee). Arg: countryName string or { countryName, provinceName }
+      claimProvince: async (arg) => {
+        const payload = typeof arg === 'object' && arg !== null
+          ? { countryName: arg.countryName, provinceName: arg.provinceName, adm1Code: arg.adm1Code }
+          : { countryName: arg };
         try {
-          const response = await axios.post(`${API_BASE_URL}/game/claim-province`, {
-            countryName
-          }, {
+          const response = await axios.post(`${API_BASE_URL}/game/claim-province`, payload, {
             headers: { Authorization: `Bearer ${get().token}` }
           });
           const data = response.data;
           if (data.success === true) {
-            const credits = data.creditsLeft != null ? data.creditsLeft : undefined;
-            if (credits != null) get().updateUser({ resources: { credits } });
+            if (data.resources) get().updateUser({ resources: data.resources });
+            else if (data.creditsLeft != null) get().updateUser({ resources: { credits: data.creditsLeft } });
             return { success: true, data };
           }
           const message = data.message || 'Failed to claim province';

@@ -16,8 +16,10 @@ const Territory = sequelize.define('Territory', {
     type: DataTypes.STRING,
     allowNull: false
   },
-  
-  // Geographic information
+  adm1Code: {
+    type: DataTypes.STRING,
+    allowNull: true
+  },
   coordinates: {
     type: DataTypes.JSON,
     defaultValue: { x: 0, y: 0 }

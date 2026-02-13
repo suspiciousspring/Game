@@ -72,6 +72,9 @@ dist
 .cache/
 public
 
+# Large optional map data (run: npm run fetch-provinces in client/)
+client/public/ne_10m_admin_1_states_provinces.geojson
+
 # Storybook build outputs
 .out
 .storybook-out

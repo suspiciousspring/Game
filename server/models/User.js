@@ -135,6 +135,12 @@ const User = sequelize.define('User', {
     defaultValue: DataTypes.NOW
   },
   
+  // Work cooldown (when player last worked)
+  lastWorkedAt: {
+    type: DataTypes.DATE,
+    allowNull: true
+  },
+
   // Settings as JSON
   settings: {
     type: DataTypes.JSON,
