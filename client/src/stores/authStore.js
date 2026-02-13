@@ -71,9 +71,14 @@ const useAuthStore = create(
         set({ token: null, user: null, error: null });
       },
 
-      // Update user
+      // Update user (safe merge - never lose existing user fields)
       updateUser: (userData) => {
-        set({ user: { ...get().user, ...userData } });
+        const current = get().user || {};
+        const next = { ...current, ...userData };
+        if (userData.resources && typeof userData.resources === 'object') {
+          next.resources = { ...(current.resources || {}), ...userData.resources };
+        }
+        set({ user: next });
       },
 
       // Clear error
@@ -121,10 +126,20 @@ const useAuthStore = create(
           }, {
             headers: { Authorization: `Bearer ${get().token}` }
           });
-          
-          // Update user with country info
-          set({ user: { ...get().user, country: countryName } });
-          return { success: true, data: response.data };
+          const data = response.data;
+          if (data.success !== false) {
+            const current = get().user || {};
+            set({
+              user: {
+                ...current,
+                country: data.country || countryName,
+                currentTerritoryId: data.provinceId ?? current.currentTerritoryId
+              }
+            });
+            return { success: true, data };
+          }
+          set({ error: data.message || 'Failed to claim country' });
+          return { success: false, error: data.message };
         } catch (error) {
           const message = error.response?.data?.message || 'Failed to claim country';
           set({ error: message });
@@ -138,10 +153,9 @@ const useAuthStore = create(
           const response = await axios.post(`${API_BASE_URL}/game/gather-resources`, {}, {
             headers: { Authorization: `Bearer ${get().token}` }
           });
-          
-          // Update user resources
-          set({ user: { ...get().user, resources: response.data.resources } });
-          return { success: true, data: response.data };
+          const data = response.data;
+          if (data.resources) get().updateUser({ resources: data.resources });
+          return { success: true, data };
         } catch (error) {
           const message = error.response?.data?.message || 'Failed to gather resources';
           set({ error: message });
@@ -157,11 +171,17 @@ const useAuthStore = create(
           }, {
             headers: { Authorization: `Bearer ${get().token}` }
           });
-          // Update user credits
-          set({ user: { ...get().user, resources: { ...get().user.resources, credits: response.data.creditsLeft } } });
-          return { success: true, data: response.data };
+          const data = response.data;
+          if (data.success === true) {
+            const credits = data.creditsLeft != null ? data.creditsLeft : undefined;
+            if (credits != null) get().updateUser({ resources: { credits } });
+            return { success: true, data };
+          }
+          const message = data.message || 'Failed to claim province';
+          set({ error: message });
+          return { success: false, error: message };
         } catch (error) {
-          const message = error.response?.data?.message || 'Failed to claim province';
+          const message = error.response?.data?.message || error.response?.data?.error || 'Failed to claim province';
           set({ error: message });
           return { success: false, error: message };
         }

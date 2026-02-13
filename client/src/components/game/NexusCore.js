@@ -1,8 +1,12 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAuthStore } from '../../stores/authStore';
+import axios from 'axios';
+import toast from 'react-hot-toast';
+
+const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:5000/api';
 
 const NexusCore = () => {
-  const { user } = useAuthStore();
+  const { user, token, updateUser } = useAuthStore();
   const [nexusData, setNexusData] = useState({
     energy: 750,
     maxEnergy: 1000,
@@ -21,33 +25,88 @@ const NexusCore = () => {
     { id: 2, name: 'Resource Shortage', description: 'Material costs increased by 15%', duration: '45m', type: 'negative' }
   ]);
 
-  const handleUpgrade = (upgradeId) => {
+  const credits = (user && user.resources && user.resources.credits) != null ? user.resources.credits : 0;
+  const energy = (user && user.resources && user.resources.energy) != null ? user.resources.energy : 0;
+  const influence = (user && user.resources && user.resources.influence) != null ? user.resources.influence : 0;
+
+  const handleUpgrade = async (upgradeId) => {
     const upgrade = nexusData.upgrades.find(u => u.id === upgradeId);
-    if (upgrade && upgrade.level < upgrade.maxLevel && user?.resources?.credits >= upgrade.cost) {
-      setNexusData(prev => ({
-        ...prev,
-        upgrades: prev.upgrades.map(u => 
-          u.id === upgradeId 
-            ? { ...u, level: u.level + 1, cost: Math.floor(u.cost * 1.5) }
-            : u
-        )
-      }));
-      // You could add a toast notification here
+    if (!upgrade || upgrade.level >= upgrade.maxLevel) return;
+    if (credits < upgrade.cost) {
+      toast.error('Insufficient credits! Need ' + upgrade.cost + ', have ' + credits);
+      return;
+    }
+
+    try {
+      const response = await axios.post(`${API_BASE_URL}/game/nexus-upgrade`, {
+        upgradeId
+      }, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+
+      if (response.data.success) {
+        // Update local state
+        setNexusData(prev => ({
+          ...prev,
+          upgrades: prev.upgrades.map(u => 
+            u.id === upgradeId 
+              ? { ...u, level: u.level + 1, cost: Math.floor(u.cost * 1.5) }
+              : u
+          )
+        }));
+        
+        // Update user resources
+        updateUser({ resources: response.data.resources });
+        toast.success(`${upgrade.name} upgraded to level ${upgrade.level + 1}!`);
+      }
+    } catch (error) {
+      const message = error.response?.data?.message || 'Failed to upgrade';
+      toast.error(message);
+      if (error.response?.data?.required && error.response?.data?.current) {
+        const req = error.response.data.required;
+        const curr = error.response.data.current;
+        toast.error(`Need: ${req.credits} credits, ${req.influence || 0} influence | Have: ${curr.credits} credits, ${curr.influence || 0} influence`);
+      }
     }
   };
 
-  const handleEnergyAction = (action) => {
-    if (action === 'donate' && user?.resources?.energy >= 50) {
-      setNexusData(prev => ({
-        ...prev,
-        energy: Math.min(prev.energy + 50, prev.maxEnergy),
-        influence: prev.influence + 5
-      }));
-    } else if (action === 'extract' && nexusData.energy >= 50) {
-      setNexusData(prev => ({
-        ...prev,
-        energy: prev.energy - 50
-      }));
+  const handleEnergyAction = async (action) => {
+    const amount = 50;
+    
+    if (action === 'donate') {
+      if (!user?.resources?.energy || user.resources.energy < amount) {
+        toast.error(`Insufficient energy! Need ${amount}, have ${user?.resources?.energy || 0}`);
+        return;
+      }
+    }
+
+    try {
+      const response = await axios.post(`${API_BASE_URL}/game/nexus-energy-action`, {
+        action,
+        amount
+      }, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+
+      if (response.data.success) {
+        updateUser({ resources: response.data.resources });
+        if (action === 'donate') {
+          setNexusData(prev => ({
+            ...prev,
+            energy: Math.min(prev.energy + amount, prev.maxEnergy),
+            influence: prev.influence + Math.floor(amount / 10)
+          }));
+          toast.success('Donated ' + amount + ' energy! Gained ' + Math.floor(amount / 10) + ' influence.');
+        } else {
+          toast.success('Extracted ' + amount + ' energy!');
+        }
+      }
+    } catch (error) {
+      const message = error.response?.data?.message || 'Failed to perform action';
+      toast.error(message);
+      if (error.response?.data?.required && error.response?.data?.current) {
+        toast.error(`Need: ${error.response.data.required} | Have: ${error.response.data.current}`);
+      }
     }
   };
 
@@ -150,16 +209,16 @@ const NexusCore = () => {
                   <span style={{ fontSize: '11px', color: '#ccc' }}>Cost: {upgrade.cost} credits</span>
                   <button
                     onClick={() => handleUpgrade(upgrade.id)}
-                    disabled={upgrade.level >= upgrade.maxLevel || !user?.resources?.credits || user.resources.credits < upgrade.cost}
+                    disabled={upgrade.level >= upgrade.maxLevel || credits < upgrade.cost}
                     style={{
-                      background: upgrade.level >= upgrade.maxLevel ? '#666' : '#ff6b60',
+                      background: (upgrade.level >= upgrade.maxLevel || credits < upgrade.cost) ? '#666' : '#ff6b60',
                       color: '#fff',
                       border: 'none',
                       borderRadius: '4px',
                       padding: '4px 8px',
                       fontSize: '10px',
-                      cursor: 'pointer',
-                      opacity: (upgrade.level >= upgrade.maxLevel || !user?.resources?.credits || user.resources.credits < upgrade.cost) ? 0.5 : 1
+                      cursor: (upgrade.level >= upgrade.maxLevel || credits < upgrade.cost) ? 'not-allowed' : 'pointer',
+                      opacity: (upgrade.level >= upgrade.maxLevel || credits < upgrade.cost) ? 0.5 : 1
                     }}
                   >
                     {upgrade.level >= upgrade.maxLevel ? 'Maxed' : 'Upgrade'}

@@ -35,6 +35,9 @@ class SocketManager {
               socket.join(`territory_${user.currentTerritoryId}`);
             }
             
+            // Join user to their own room for personal updates
+            socket.join(`user_${user.id}`);
+            
             // Join user to their alliance room
             if (user.allianceId) {
               socket.join(`alliance_${user.allianceId}`);

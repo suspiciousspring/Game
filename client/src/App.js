@@ -1,5 +1,6 @@
 import React from 'react';
 import { BrowserRouter as Router, Route, Switch, Link } from 'react-router-dom';
+import { Toaster } from 'react-hot-toast';
 import './App.css';
 import Login from './components/auth/Login';
 import Register from './components/auth/Register';
@@ -9,6 +10,7 @@ import ProtectedRoute from './components/auth/ProtectedRoute';
 function App() {
   return (
     <Router>
+      <Toaster position="top-right" toastOptions={{ duration: 4000 }} />
       <div className="App">
         <nav className="App-nav">
           <Link to="/">Home</Link>

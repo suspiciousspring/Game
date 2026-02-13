@@ -2,14 +2,17 @@ import React, { useEffect, useState } from 'react';
 import { ComposableMap, Geographies, Geography, ZoomableGroup } from 'react-simple-maps';
 import axios from 'axios';
 import { useAuthStore } from '../../stores/authStore';
+import { useGameStore } from '../../stores/gameStore';
 import toast from 'react-hot-toast';
 
 const geoUrl = "https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json";
 const statesUrl = "https://cdn.jsdelivr.net/npm/us-atlas@3/states-10m.json";
+const admin1Url = "https://raw.githubusercontent.com/martynafford/natural-earth-geojson/master/50m/cultural/ne_50m_admin_1_states_provinces.json";
 const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:5000/api';
 
 const WorldMap = () => {
-  const { user, claimCountry, claimProvince } = useAuthStore();
+  const { user, claimCountry, claimProvince, token } = useAuthStore();
+  const invalidateProvinces = useGameStore((s) => s.invalidateProvinces);
   const [provinces, setProvinces] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selectedProvince, setSelectedProvince] = useState(null);
@@ -122,23 +125,32 @@ const WorldMap = () => {
       console.log('Claim province result:', result);
       
       if (result.success) {
-        toast.success(`Province ${province.name} claimed for 500 credits!`);
+        toast.success(`Province claimed successfully for 500 credits!`);
         setSelectedProvince(null);
-        // Refresh provinces
-        const response = await axios.get(`${API_BASE_URL}/game/country-provinces/${province.countryName}`);
-        setProvinces(prev => {
-          const updated = prev.filter(p => p.countryName !== province.countryName);
-          return [...updated, ...(response.data.provinces || [])];
-        });
+        invalidateProvinces();
+        
+        // Refresh only this country's provinces (one request instead of 45+)
+        try {
+          const response = await axios.get(`${API_BASE_URL}/game/country-provinces/${province.countryName}`);
+          if (response.data && response.data.provinces) {
+            setProvinces(prev => {
+              const otherProvinces = prev.filter(p => p.countryName !== province.countryName);
+              return [...otherProvinces, ...response.data.provinces];
+            });
+          }
+        } catch (refreshError) {
+          console.error('Error refreshing provinces:', refreshError);
+        }
       } else {
         const errorMsg = result.error || 'Failed to claim province';
         toast.error(errorMsg);
         console.error('Province claim failed:', errorMsg);
       }
     } catch (e) {
-      const errorMsg = e.response?.data?.message || e.message || 'Failed to claim province';
+      const errorMsg = e.response?.data?.message || e.response?.data?.error || e.message || 'Failed to claim province';
       toast.error(errorMsg);
       console.error('Province claim error:', e);
+      console.error('Error details:', e.response?.data);
     }
   };
 
@@ -233,7 +245,7 @@ const WorldMap = () => {
             }
           </Geographies>
           
-          {/* US States Layer for subdivision borders - non-interactive */}
+          {/* US States — provincial borders within US */}
           <Geographies geography={statesUrl}>
             {({ geographies }) =>
               geographies.map((geo) => (
@@ -241,30 +253,33 @@ const WorldMap = () => {
                   key={geo.rsmKey}
                   geography={geo}
                   style={{
-                    default: {
-                      fill: 'transparent',
-                      stroke: '#0f3460',
-                      strokeWidth: 0.3,
-                      outline: 'none',
-                      pointerEvents: 'none', // Make non-interactive
-                    },
-                    hover: {
-                      fill: 'transparent',
-                      stroke: '#0f3460',
-                      strokeWidth: 0.3,
-                      outline: 'none',
-                      pointerEvents: 'none',
-                    },
-                    pressed: {
-                      fill: 'transparent',
-                      stroke: '#0f3460',
-                      strokeWidth: 0.3,
-                      outline: 'none',
-                      pointerEvents: 'none',
-                    },
+                    default: { fill: 'transparent', stroke: '#4a6fa5', strokeWidth: 0.8, outline: 'none', pointerEvents: 'none' },
+                    hover: { fill: 'transparent', stroke: '#4a6fa5', strokeWidth: 0.8, outline: 'none', pointerEvents: 'none' },
+                    pressed: { fill: 'transparent', stroke: '#4a6fa5', strokeWidth: 0.8, outline: 'none', pointerEvents: 'none' },
                   }}
                 />
               ))
+            }
+          </Geographies>
+          {/* Global admin-1 (states/provinces) — provincial borders for all countries except US */}
+          <Geographies geography={admin1Url}>
+            {({ geographies }) =>
+              geographies
+                .filter((geo) => {
+                  const name = (geo.properties && geo.properties.adm0_name) || '';
+                  return name !== 'United States of America';
+                })
+                .map((geo, i) => (
+                  <Geography
+                    key={geo.rsmKey || `admin1-${i}-${(geo.properties && geo.properties.name) || ''}`}
+                    geography={geo}
+                    style={{
+                      default: { fill: 'transparent', stroke: '#4a6fa5', strokeWidth: 0.6, outline: 'none', pointerEvents: 'none' },
+                      hover: { fill: 'transparent', stroke: '#4a6fa5', strokeWidth: 0.6, outline: 'none', pointerEvents: 'none' },
+                      pressed: { fill: 'transparent', stroke: '#4a6fa5', strokeWidth: 0.6, outline: 'none', pointerEvents: 'none' },
+                    }}
+                  />
+                ))
             }
           </Geographies>
         </ZoomableGroup>
@@ -298,23 +313,29 @@ const WorldMap = () => {
             )}
             
             {/* Show claim button if unclaimed and user already owns a country */}
-            {!selectedProvince.ownerId && user?.country && (
-              <button
-                onClick={() => handleClaimProvince(selectedProvince)}
-                style={{ 
-                  marginTop: 16, 
-                  background: '#00d4ff', 
-                  color: '#fff', 
-                  border: 'none', 
-                  padding: '8px 16px', 
-                  borderRadius: 6, 
-                  cursor: 'pointer',
-                  width: '100%'
-                }}
-              >
-                Claim for 500 credits
-              </button>
-            )}
+            {!selectedProvince.ownerId && user?.country && (() => {
+              const credits = (user?.resources?.credits != null) ? user.resources.credits : 0;
+              const canAfford = credits >= 500;
+              return (
+                <button
+                  onClick={() => canAfford && handleClaimProvince(selectedProvince)}
+                  disabled={!canAfford}
+                  style={{ 
+                    marginTop: 16, 
+                    background: canAfford ? '#00d4ff' : '#444', 
+                    color: '#fff', 
+                    border: 'none', 
+                    padding: '8px 16px', 
+                    borderRadius: 6, 
+                    cursor: canAfford ? 'pointer' : 'not-allowed',
+                    width: '100%',
+                    opacity: canAfford ? 1 : 0.6
+                  }}
+                >
+                  {canAfford ? 'Claim for 500 credits' : `Claim for 500 credits (you have ${credits})`}
+                </button>
+              );
+            })()}
             <button 
               onClick={() => setSelectedProvince(null)} 
               style={{ 
@@ -383,11 +404,10 @@ const WorldMap = () => {
             <span>Fully Claimed</span>
           </div>
           <div style={{ marginTop: '8px', paddingTop: '8px', borderTop: '1px solid #0f3460' }}>
-            <div style={{ fontSize: '11px', color: '#ccc', marginBottom: '4px' }}>Borders:</div>
+            <div style={{ fontSize: '11px', color: '#ccc', marginBottom: '4px' }}>Borders</div>
             <div style={{ fontSize: '10px', color: '#999' }}>
-              • Thick borders = Countries with provinces<br/>
-              • Dashed borders = Many provinces<br/>
-              • Thin borders = No provinces
+              • Thick = countries with provinces; dashed = many provinces<br/>
+              • <span style={{ color: '#4a6fa5' }}>Blue lines</span> = provincial borders (US states, plus states/provinces worldwide)
             </div>
           </div>
         </div>

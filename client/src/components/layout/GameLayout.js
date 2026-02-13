@@ -333,33 +333,34 @@ const GameLayout = () => {
         </Navigation>
 
         <ResourceBar>
+          <div style={{ fontSize: '0.75rem', color: '#888', marginBottom: '0.5rem', fontWeight: 600 }}>Your inventory</div>
           <ResourceItem>
             <ResourceLabel>
               <FiDollarSign />
               Credits
             </ResourceLabel>
-            <ResourceValue>{user?.resources?.credits || 0}</ResourceValue>
+            <ResourceValue>{typeof user?.resources?.credits === 'number' ? user.resources.credits : 0}</ResourceValue>
           </ResourceItem>
           <ResourceItem>
             <ResourceLabel>
               <FiZap />
               Energy
             </ResourceLabel>
-            <ResourceValue>{user?.resources?.energy || 0}</ResourceValue>
+            <ResourceValue>{typeof user?.resources?.energy === 'number' ? user.resources.energy : 0}</ResourceValue>
           </ResourceItem>
           <ResourceItem>
             <ResourceLabel>
               <FiShield />
               Materials
             </ResourceLabel>
-            <ResourceValue>{user?.resources?.materials || 0}</ResourceValue>
+            <ResourceValue>{typeof user?.resources?.materials === 'number' ? user.resources.materials : 0}</ResourceValue>
           </ResourceItem>
           <ResourceItem>
             <ResourceLabel>
               <FiUsers />
               Influence
             </ResourceLabel>
-            <ResourceValue>{user?.resources?.influence || 0}</ResourceValue>
+            <ResourceValue>{typeof user?.resources?.influence === 'number' ? user.resources.influence : 0}</ResourceValue>
           </ResourceItem>
           <button
             style={{

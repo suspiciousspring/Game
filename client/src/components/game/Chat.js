@@ -1,27 +1,36 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useAuthStore } from '../../stores/authStore';
+import { useGameStore } from '../../stores/gameStore';
 
 const Chat = () => {
   const { user } = useAuthStore();
+  const { isConnected, sendChatMessage, chat } = useGameStore();
   const [activeChannel, setActiveChannel] = useState('territory');
   const [message, setMessage] = useState('');
   const [chatHistory, setChatHistory] = useState({
-    territory: [
-      { id: 1, user: 'Commander_Alpha', message: 'Welcome to the territory!', timestamp: '2:30 PM' },
-      { id: 2, user: 'Tactical_One', message: 'Anyone up for a resource run?', timestamp: '2:32 PM' },
-      { id: 3, user: user?.username || 'You', message: 'I can help with that!', timestamp: '2:35 PM' }
-    ],
-    alliance: [
-      { id: 1, user: 'Alliance_Leader', message: 'Meeting at 8 PM tonight', timestamp: '1:45 PM' },
-      { id: 2, user: 'Strategy_Expert', message: 'New battle plans uploaded', timestamp: '2:00 PM' }
-    ],
-    global: [
-      { id: 1, user: 'World_News', message: 'Major alliance war brewing in sector 7', timestamp: '1:30 PM' },
-      { id: 2, user: 'Trade_Master', message: 'Selling rare materials, PM for details', timestamp: '1:45 PM' },
-      { id: 3, user: 'Event_Coordinator', message: 'Global event starting in 1 hour!', timestamp: '2:00 PM' }
-    ]
+    territory: [],
+    alliance: [],
+    global: []
   });
   const messagesEndRef = useRef(null);
+
+  // Sync chat history from store (single source of truth); gameStore receives socket 'chatMessage'
+  useEffect(() => {
+    if (!chat || Object.keys(chat).length === 0) return;
+    const fmt = (m) => ({
+      id: m.id || (m.userId != null && m.timestamp ? `${m.userId}-${new Date(m.timestamp).getTime()}` : `msg-${Date.now()}-${Math.random().toString(36).slice(2)}`),
+      user: m.username || m.user || 'Unknown',
+      message: m.message || m.text || '',
+      timestamp: m.timestamp
+        ? (typeof m.timestamp === 'string' ? new Date(m.timestamp) : m.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        : new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    });
+    setChatHistory({
+      territory: (chat.territory || []).map(fmt),
+      alliance: (chat.alliance || []).map(fmt),
+      global: (chat.global || []).map(fmt)
+    });
+  }, [chat]);
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -32,7 +41,12 @@ const Chat = () => {
   }, [chatHistory, activeChannel]);
 
   const sendMessage = () => {
-    if (message.trim()) {
+    if (message.trim() && isConnected) {
+      // Send via socket
+      sendChatMessage(message.trim(), activeChannel);
+      setMessage('');
+    } else if (message.trim() && !isConnected) {
+      // Fallback: add to local state if not connected
       const newMessage = {
         id: Date.now(),
         user: user?.username || 'You',
@@ -96,6 +110,21 @@ const Chat = () => {
           ))}
         </div>
 
+        {/* Connection Status */}
+        {!isConnected && (
+          <div style={{ 
+            background: '#ff4444', 
+            color: '#fff', 
+            padding: '4px 8px', 
+            borderRadius: '4px', 
+            fontSize: '10px', 
+            marginBottom: '8px',
+            textAlign: 'center'
+          }}>
+            Not connected - messages are local only
+          </div>
+        )}
+
         {/* Messages */}
         <div style={{ 
           flex: 1, 
@@ -106,23 +135,29 @@ const Chat = () => {
           borderRadius: '6px',
           padding: '8px'
         }}>
-          {chatHistory[activeChannel].map(msg => (
-            <div key={msg.id} style={{ marginBottom: '8px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '2px' }}>
-                <span style={{ 
-                  fontSize: '11px', 
-                  color: msg.user === user?.username ? '#ffa726' : '#4ecdc4',
-                  fontWeight: 'bold'
-                }}>
-                  {msg.user}
-                </span>
-                <span style={{ fontSize: '10px', color: '#666' }}>{msg.timestamp}</span>
+          {chatHistory[activeChannel] && chatHistory[activeChannel].length > 0 ? (
+            chatHistory[activeChannel].map(msg => (
+              <div key={msg.id} style={{ marginBottom: '8px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '2px' }}>
+                  <span style={{ 
+                    fontSize: '11px', 
+                    color: msg.user === user?.username ? '#ffa726' : '#4ecdc4',
+                    fontWeight: 'bold'
+                  }}>
+                    {msg.user}
+                  </span>
+                  <span style={{ fontSize: '10px', color: '#666' }}>{msg.timestamp}</span>
+                </div>
+                <div style={{ fontSize: '12px', color: '#e0e0e0', wordWrap: 'break-word' }}>
+                  {msg.message}
+                </div>
               </div>
-              <div style={{ fontSize: '12px', color: '#e0e0e0', wordWrap: 'break-word' }}>
-                {msg.message}
-              </div>
+            ))
+          ) : (
+            <div style={{ color: '#666', fontSize: '11px', textAlign: 'center', padding: '20px' }}>
+              No messages yet. Be the first to chat!
             </div>
-          ))}
+          )}
           <div ref={messagesEndRef} />
         </div>
 

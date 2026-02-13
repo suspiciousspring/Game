@@ -75,16 +75,24 @@ const User = sequelize.define('User', {
   resources: {
     type: DataTypes.JSON,
     defaultValue: {
-      credits: 1000,
-      energy: 100,
-      materials: 50,
-      influence: 10
+      credits: 2000,
+      energy: 200,
+      materials: 100,
+      food: 150,
+      technology: 25,
+      influence: 20
     }
   },
   
   // Territory and position
   currentTerritoryId: {
     type: DataTypes.INTEGER,
+    allowNull: true
+  },
+  
+  // Country ownership
+  country: {
+    type: DataTypes.STRING,
     allowNull: true
   },
   

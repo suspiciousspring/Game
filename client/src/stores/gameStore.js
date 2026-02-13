@@ -31,6 +31,10 @@ const useGameStore = create((set, get) => ({
     global: []
   },
   notifications: [],
+  provincesInvalidated: false,
+
+  invalidateProvinces: () => set({ provincesInvalidated: true }),
+  clearProvincesInvalidated: () => set({ provincesInvalidated: false }),
 
   // Initialize game connection
   initializeGame: async () => {
@@ -65,8 +69,22 @@ const useGameStore = create((set, get) => ({
       useAuthStore.getState().updateUser(data.user);
     });
 
+    socket.on('resourcesUpdated', (data) => {
+      // Update user resources when they accumulate
+      useAuthStore.getState().updateUser({
+        resources: data.resources
+      });
+    });
+
     socket.on('gameStateUpdate', (gameState) => {
       set({ gameState });
+      
+      // If game state includes user resources, update them
+      if (gameState.userResources) {
+        useAuthStore.getState().updateUser({
+          resources: gameState.userResources
+        });
+      }
     });
 
     socket.on('globalEvent', (event) => {
@@ -133,12 +151,13 @@ const useGameStore = create((set, get) => ({
         });
       }
       
-      // Update user resources
+      const u = useAuthStore.getState().user;
+      const r = (u && u.resources) || {};
       useAuthStore.getState().updateUser({
         resources: {
-          credits: useAuthStore.getState().user.resources.credits + collected.credits,
-          energy: useAuthStore.getState().user.resources.energy + collected.energy,
-          materials: useAuthStore.getState().user.resources.materials + collected.materials
+          credits: (r.credits ?? 0) + (collected.credits ?? 0),
+          energy: (r.energy ?? 0) + (collected.energy ?? 0),
+          materials: (r.materials ?? 0) + (collected.materials ?? 0)
         }
       });
     });

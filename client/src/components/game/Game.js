@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAuthStore } from '../../stores/authStore';
+import { useGameStore } from '../../stores/gameStore';
 import { useHistory } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import WorldMap from './WorldMap';
@@ -11,11 +12,36 @@ import Chat from './Chat';
 import TerritoryView from './TerritoryView';
 
 function Game() {
-  const { user, logout } = useAuthStore();
+  const { user, logout, token } = useAuthStore();
+  const { initializeGame, disconnectGame, isConnected } = useGameStore();
   const history = useHistory();
   const [dialog, setDialog] = useState(null);
 
+  // Initialize game connection on mount
+  useEffect(() => {
+    if (token) {
+      initializeGame();
+    }
+    
+    return () => {
+      disconnectGame();
+    };
+  }, [token, initializeGame, disconnectGame]);
+
+  // Update user resources when game state updates
+  useEffect(() => {
+    const interval = setInterval(async () => {
+      if (isConnected && user) {
+        // Resources are automatically updated via socket events
+        // This is just a placeholder for any additional updates needed
+      }
+    }, 30000); // Check every 30 seconds
+
+    return () => clearInterval(interval);
+  }, [isConnected, user]);
+
   const handleLogout = () => {
+    disconnectGame();
     logout();
     history.push('/login');
     toast.success('Logged out successfully');
@@ -59,6 +85,62 @@ function Game() {
 
   return (
     <div style={{ width: '100vw', height: '100vh', position: 'relative', background: '#0a0a0a', color: '#e0e0e0' }}>
+      {/* Your inventory (spending uses these values) */}
+      {user && (
+        <div style={{
+          position: 'absolute',
+          top: 24,
+          right: 24,
+          zIndex: 2000,
+          background: 'rgba(22, 33, 62, 0.95)',
+          border: '2px solid #0f3460',
+          borderRadius: 8,
+          padding: '12px 16px',
+          display: 'flex',
+          gap: '16px',
+          alignItems: 'center',
+          boxShadow: '0 4px 16px rgba(0,0,0,0.5)'
+        }}>
+          <div style={{ fontSize: '11px', color: '#888', marginRight: '4px', whiteSpace: 'nowrap' }}>Your inventory</div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <span style={{ color: '#ffa726', fontSize: '14px', fontWeight: 'bold' }}>💰</span>
+            <span style={{ color: '#fff', fontSize: '12px' }}>{Math.floor((user.resources && user.resources.credits) || 0).toLocaleString()}</span>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <span style={{ color: '#00d4ff', fontSize: '14px', fontWeight: 'bold' }}>⚡</span>
+            <span style={{ color: '#fff', fontSize: '12px' }}>{Math.floor((user.resources && user.resources.energy) || 0).toLocaleString()}</span>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <span style={{ color: '#4ecdc4', fontSize: '14px', fontWeight: 'bold' }}>🔧</span>
+            <span style={{ color: '#fff', fontSize: '12px' }}>{Math.floor((user.resources && user.resources.materials) || 0).toLocaleString()}</span>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <span style={{ color: '#8bc34a', fontSize: '14px', fontWeight: 'bold' }}>🌾</span>
+            <span style={{ color: '#fff', fontSize: '12px' }}>{Math.floor((user.resources && user.resources.food) || 0).toLocaleString()}</span>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <span style={{ color: '#a259ff', fontSize: '14px', fontWeight: 'bold' }}>🔬</span>
+            <span style={{ color: '#fff', fontSize: '12px' }}>{Math.floor((user.resources && user.resources.technology) || 0).toLocaleString()}</span>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <span style={{ color: '#ff6b60', fontSize: '14px', fontWeight: 'bold' }}>👑</span>
+            <span style={{ color: '#fff', fontSize: '12px' }}>{Math.floor((user.resources && user.resources.influence) || 0).toLocaleString()}</span>
+          </div>
+          {!isConnected && (
+            <div style={{ 
+              marginLeft: '8px', 
+              padding: '2px 6px', 
+              background: '#ff4444', 
+              borderRadius: '4px', 
+              fontSize: '10px',
+              color: '#fff'
+            }}>
+              Offline
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Floating menu */}
       <div style={menuButtonStyle}>
         <button onClick={() => setDialog('territory')} style={{ background: '#00d4ff', color: '#fff', border: 'none', borderRadius: 8, padding: '10px 18px', fontWeight: 600, cursor: 'pointer' }}>Territory</button>

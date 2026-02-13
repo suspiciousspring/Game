@@ -53,10 +53,11 @@ app.use(cors({
   credentials: true
 }));
 
-// Rate limiting
+// Rate limiting - generous for gameplay (claiming, building, etc. can trigger many requests)
 const limiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 100 // limit each IP to 100 requests per windowMs
+  max: 500, // 500 requests per 15 min per IP
+  message: { success: false, message: 'Too many requests; please wait a moment.' }
 });
 app.use(limiter);
 

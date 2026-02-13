@@ -52,6 +52,45 @@ class GameManager {
         await territory.save();
       }
 
+      // Update user resources from owned territories
+      const users = await User.findAll({ include: [{ model: Territory, as: 'ownedTerritories' }] });
+      for (const user of users) {
+        if (user.ownedTerritories && user.ownedTerritories.length > 0) {
+          // Accumulate resources from all owned territories
+          const totalProduction = { credits: 0, energy: 0, materials: 0, food: 0, technology: 0 };
+          
+          for (const territory of user.ownedTerritories) {
+            // Calculate production based on territory production rates
+            const hours = 1/12; // 5 minutes
+            Object.keys(totalProduction).forEach(resource => {
+              if (territory.production && territory.production[resource]) {
+                totalProduction[resource] += territory.production[resource] * hours;
+              }
+            });
+          }
+          
+          // Add to user resources
+          if (!user.resources) {
+            user.resources = { credits: 0, energy: 0, materials: 0, influence: 10 };
+          }
+          
+          const oldResources = { ...user.resources };
+          Object.keys(totalProduction).forEach(resource => {
+            if (user.resources[resource] !== undefined) {
+              user.resources[resource] = (user.resources[resource] || 0) + Math.floor(totalProduction[resource]);
+            }
+          });
+          
+          await user.save();
+          
+          // Notify user of resource update if they're connected
+          this.io.to(`user_${user.id}`).emit('resourcesUpdated', {
+            resources: user.resources,
+            production: totalProduction
+          });
+        }
+      }
+
       // Update Nexus Core
       this.updateNexusCore();
 

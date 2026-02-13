@@ -4,8 +4,22 @@ const jwt = require('jsonwebtoken');
 const { Op } = require('sequelize'); // Import Op here
 const User = require('../models/User');
 const Territory = require('../models/Territory');
+const Alliance = require('../models/Alliance');
 
 const router = express.Router();
+
+// Ensure client always gets numeric resource values (no undefined)
+function normalizeResources(resources) {
+  const r = resources && typeof resources === 'object' ? resources : {};
+  return {
+    credits: typeof r.credits === 'number' ? r.credits : 0,
+    energy: typeof r.energy === 'number' ? r.energy : 0,
+    materials: typeof r.materials === 'number' ? r.materials : 0,
+    food: typeof r.food === 'number' ? r.food : 0,
+    technology: typeof r.technology === 'number' ? r.technology : 0,
+    influence: typeof r.influence === 'number' ? r.influence : 0
+  };
+}
 
 // Register new user
 router.post('/register', async (req, res) => {
@@ -55,14 +69,14 @@ router.post('/register', async (req, res) => {
       { expiresIn: '7d' }
     );
 
-    // Return user data (without password)
+    // Return user data (without password); resources normalized so client always has numbers
     const userResponse = {
       id: user.id,
       username: user.username,
       email: user.email,
       level: user.level,
       career: user.career,
-      resources: user.resources,
+      resources: normalizeResources(user.resources),
       currentTerritoryId: user.currentTerritoryId,
       skills: user.skills,
       stats: user.stats
@@ -118,15 +132,16 @@ router.post('/login', async (req, res) => {
       { expiresIn: '7d' }
     );
 
-    // Return user data
+    // Return user data (normalize resources so client always has numbers)
     const userResponse = {
       id: user.id,
       username: user.username,
       email: user.email,
       level: user.level,
       career: user.career,
-      resources: user.resources,
+      resources: normalizeResources(user.resources),
       currentTerritoryId: user.currentTerritoryId,
+      country: user.country,
       skills: user.skills,
       stats: user.stats,
       avatar: user.avatar
@@ -183,8 +198,9 @@ router.get('/me', authenticateToken, async (req, res) => {
       email: user.email,
       level: user.level,
       career: user.career,
-      resources: user.resources,
+      resources: normalizeResources(user.resources),
       currentTerritoryId: user.currentTerritoryId,
+      country: user.country,
       ownedTerritories: user.ownedTerritories,
       alliance: user.alliance,
       skills: user.skills,
