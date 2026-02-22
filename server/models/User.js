@@ -71,16 +71,19 @@ const User = sequelize.define('User', {
     defaultValue: []
   },
   
-  // Resources as JSON
+  // Resources as JSON (lumber=buildings, supplies=territories, essence=player stats; energy capped by maxEnergy)
   resources: {
     type: DataTypes.JSON,
     defaultValue: {
       credits: 2000,
       energy: 200,
-      materials: 100,
+      maxEnergy: 500,
       food: 150,
       technology: 25,
-      influence: 20
+      influence: 20,
+      lumber: 50,
+      supplies: 50,
+      essence: 25
     }
   },
   
@@ -141,6 +144,12 @@ const User = sequelize.define('User', {
     allowNull: true
   },
 
+  // Last time territory upkeep was run (core energy deducted)
+  lastTerritoryUpkeepAt: {
+    type: DataTypes.DATE,
+    allowNull: true
+  },
+
   // Per-user nexus core (individual, not shared)
   nexusCore: {
     type: DataTypes.JSON,
@@ -171,6 +180,12 @@ const User = sequelize.define('User', {
       totalEarnings: 0,
       timePlayed: 0
     }
+  },
+
+  // Achievements (array of unlocked achievement ids)
+  achievements: {
+    type: DataTypes.JSON,
+    defaultValue: []
   }
 }, {
   timestamps: true,

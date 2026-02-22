@@ -14,10 +14,13 @@ function normalizeResources(resources) {
   return {
     credits: typeof r.credits === 'number' ? r.credits : 0,
     energy: typeof r.energy === 'number' ? r.energy : 0,
-    materials: typeof r.materials === 'number' ? r.materials : 0,
+    maxEnergy: typeof r.maxEnergy === 'number' ? r.maxEnergy : 500,
     food: typeof r.food === 'number' ? r.food : 0,
     technology: typeof r.technology === 'number' ? r.technology : 0,
-    influence: typeof r.influence === 'number' ? r.influence : 0
+    influence: typeof r.influence === 'number' ? r.influence : 0,
+    lumber: typeof r.lumber === 'number' ? r.lumber : 0,
+    supplies: typeof r.supplies === 'number' ? r.supplies : 0,
+    essence: typeof r.essence === 'number' ? r.essence : 0
   };
 }
 
@@ -79,7 +82,8 @@ router.post('/register', async (req, res) => {
       resources: normalizeResources(user.resources),
       currentTerritoryId: user.currentTerritoryId,
       skills: user.skills,
-      stats: user.stats
+      stats: user.stats,
+      achievements: user.achievements || []
     };
 
     res.status(201).json({
@@ -122,7 +126,8 @@ router.post('/demo-login', async (req, res) => {
       country: user.country,
       skills: user.skills,
       stats: user.stats,
-      avatar: user.avatar
+      avatar: user.avatar,
+      achievements: user.achievements || []
     };
     res.json({ message: 'Demo login successful', token, user: userResponse });
   } catch (error) {
@@ -243,8 +248,10 @@ router.get('/me', authenticateToken, async (req, res) => {
       skills: user.skills,
       stats: user.stats,
       avatar: user.avatar,
+      settings: user.settings,
       faction: user.faction,
-      politicalPositions: user.politicalPositions
+      politicalPositions: user.politicalPositions,
+      achievements: user.achievements || []
     };
 
     res.json({ user: userResponse });

@@ -3,14 +3,25 @@ import axios from 'axios';
 import { useAuthStore, useApiBaseUrl } from '../../stores/authStore';
 import { useGameStore } from '../../stores/gameStore';
 import toast from 'react-hot-toast';
+import TerritoryView from './TerritoryView';
 
-const CountryManagement = () => {
+const CountryManagement = ({ initialTerritoryId, onClearInitial }) => {
   const apiBaseUrl = useApiBaseUrl();
   const { token, user, gatherResources, updateUser } = useAuthStore();
   const { provincesInvalidated, clearProvincesInvalidated } = useGameStore();
   const [provinces, setProvinces] = useState([]);
+  const [upkeepInfo, setUpkeepInfo] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [selectedTerritoryId, setSelectedTerritoryId] = useState(null);
+
+  const fetchUpkeep = useCallback(async () => {
+    if (!token) return;
+    try {
+      const r = await axios.get(`${apiBaseUrl}/game/upkeep-info`, { headers: { Authorization: `Bearer ${token}` } });
+      setUpkeepInfo(r.data);
+    } catch { setUpkeepInfo(null); }
+  }, [token, apiBaseUrl]);
 
   const fetchProvinces = useCallback(async () => {
     setLoading(true);
@@ -30,13 +41,21 @@ const CountryManagement = () => {
   useEffect(() => {
     if (!token) return;
     fetchProvinces();
-  }, [token, fetchProvinces]);
+    fetchUpkeep();
+  }, [token, fetchProvinces, fetchUpkeep]);
 
   useEffect(() => {
     if (!token || !provincesInvalidated) return;
     clearProvincesInvalidated();
     fetchProvinces();
   }, [provincesInvalidated, token, fetchProvinces, clearProvincesInvalidated]);
+
+  useEffect(() => {
+    if (initialTerritoryId) {
+      setSelectedTerritoryId(initialTerritoryId);
+      onClearInitial && onClearInitial();
+    }
+  }, [initialTerritoryId, onClearInitial]);
 
   const handleGatherResources = async () => {
     try {
@@ -66,8 +85,15 @@ const CountryManagement = () => {
       overflowX: 'hidden'
     }}>
       <h2 style={{ color: '#00d4ff', marginBottom: 24, fontSize: '18px', wordWrap: 'break-word' }}>Country Management</h2>
-      
-      {/* Resource Gathering Button */}
+
+      {selectedTerritoryId && provinces.length > 0 ? (
+        <TerritoryView
+          provincesFromParent={provinces}
+          initialSelectedId={selectedTerritoryId}
+          onBack={() => setSelectedTerritoryId(null)}
+        />
+      ) : (
+        <>
       {provinces.length > 0 && (
         <button
           onClick={handleGatherResources}
@@ -88,13 +114,23 @@ const CountryManagement = () => {
           Gather Resources from All Provinces
         </button>
       )}
-      
       {loading && <div style={{ color: '#00d4ff', textAlign: 'center', padding: '20px' }}>Loading provinces...</div>}
       {error && <div style={{ color: 'red', padding: '10px', wordWrap: 'break-word' }}>{error}</div>}
       {!loading && !error && provinces.length === 0 && <div style={{ padding: '20px', textAlign: 'center' }}>You do not own any provinces yet.</div>}
+      {upkeepInfo && upkeepInfo.totalTerritories > 0 && (
+        <div style={{ background: '#16213e', borderRadius: 8, padding: 12, marginBottom: 16, border: '1px solid #0f3460' }}>
+          <strong style={{ fontSize: '12px', color: '#00d4ff' }}>Territory upkeep (Core energy/day)</strong>
+          <div style={{ fontSize: '12px', color: '#ccc', marginTop: 4 }}>
+            Total: <span style={{ color: '#4ecdc4' }}>{upkeepInfo.totalUpkeepPerDay}</span> energy/day across {upkeepInfo.totalTerritories} territor{upkeepInfo.totalTerritories === 1 ? 'y' : 'ies'}
+          </div>
+          <div style={{ fontSize: '11px', color: '#888', marginTop: 4 }}>Core: {upkeepInfo.coreEnergy ?? 0} / {upkeepInfo.coreMaxEnergy ?? 1000}</div>
+        </div>
+      )}
       {!loading && !error && provinces.length > 0 && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12, width: '100%' }}>
-          {provinces.map((province) => (
+          {provinces.map((province) => {
+            const perTerritory = upkeepInfo?.perTerritory?.find(pt => pt.territoryId === province.id);
+            return (
             <div key={province.id} style={{ 
               background: '#16213e', 
               borderRadius: 8, 
@@ -126,12 +162,30 @@ const CountryManagement = () => {
               <div style={{ marginBottom: 6, fontSize: '12px' }}>
                 <strong>Population:</strong> {Math.floor(province.population?.total || 0).toLocaleString()}
               </div>
-              <div style={{ fontSize: '12px' }}>
+              <div style={{ fontSize: '12px', marginBottom: 8 }}>
                 <strong>Stability:</strong> H:{province.population?.happiness || 0}, L:{province.population?.loyalty || 0}
               </div>
+              <button
+                onClick={() => setSelectedTerritoryId(province.id)}
+                style={{
+                  marginTop: 8,
+                  padding: '8px 14px',
+                  background: '#00d4ff',
+                  color: '#fff',
+                  border: 'none',
+                  borderRadius: 6,
+                  fontSize: 12,
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                Manage territory
+              </button>
             </div>
-          ))}
+          );})}
         </div>
+      )}
+        </>
       )}
     </div>
   );

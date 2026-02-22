@@ -1,8 +1,10 @@
-import React, { useState } from 'react';
-import { useAuthStore } from '../../stores/authStore';
+import React, { useState, useEffect, useCallback } from 'react';
+import { useAuthStore, useApiBaseUrl } from '../../stores/authStore';
+import axios from 'axios';
 
 const PlayerProfile = () => {
-  const { user, updateProfile } = useAuthStore();
+  const apiBaseUrl = useApiBaseUrl();
+  const { user, updateProfile, token } = useAuthStore();
   const [isEditing, setIsEditing] = useState(false);
   const [profileData, setProfileData] = useState({
     username: user?.username || '',
@@ -11,15 +13,41 @@ const PlayerProfile = () => {
     career: user?.career || 'soldier'
   });
 
+  const refreshUser = useCallback(async () => {
+    if (!token) return;
+    try {
+      const { data } = await axios.get(`${apiBaseUrl}/auth/me`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (data.user) useAuthStore.getState().updateUser(data.user);
+    } catch { /* ignore */ }
+  }, [token, apiBaseUrl]);
+
+  useEffect(() => {
+    refreshUser();
+  }, [refreshUser]);
+
   const handleSave = async () => {
     try {
       await updateProfile(profileData);
       setIsEditing(false);
-      // You could add a toast notification here
+      refreshUser();
     } catch (error) {
       console.error('Failed to update profile:', error);
     }
   };
+
+  useEffect(() => {
+    if (user) {
+      setProfileData(prev => ({
+        ...prev,
+        username: user.username ?? prev.username,
+        bio: user.bio ?? prev.bio,
+        avatar: user.avatar ?? prev.avatar,
+        career: user.career ?? prev.career
+      }));
+    }
+  }, [user?.username, user?.bio, user?.avatar, user?.career]);
 
   const careers = [
     { id: 'soldier', name: 'Soldier', color: '#ff6b60' },
@@ -28,12 +56,14 @@ const PlayerProfile = () => {
     { id: 'politician', name: 'Politician', color: '#8bc34a' }
   ];
 
-  const achievements = [
-    { id: 1, name: 'First Territory', description: 'Claimed your first territory', earned: true, icon: '🏛️' },
-    { id: 2, name: 'Resource Master', description: 'Collected 10,000 resources', earned: true, icon: '💰' },
-    { id: 3, name: 'Alliance Leader', description: 'Formed an alliance', earned: false, icon: '⚔️' },
-    { id: 4, name: 'Nexus Core', description: 'Built a Nexus Core', earned: false, icon: '⚡' }
+  const ACHIEVEMENT_DEFS = [
+    { id: 'first_territory', name: 'First Territory', description: 'Claimed your first territory', icon: '🏛️' },
+    { id: 'first_build', name: 'First Build', description: 'Built your first building', icon: '🏗️' },
+    { id: 'core_level_2', name: 'Core Growth', description: 'Leveled up your Core to level 2', icon: '⚡' },
+    { id: 'alliance_leader', name: 'Alliance Leader', description: 'Formed an alliance', icon: '⚔️' }
   ];
+  const earnedIds = Array.isArray(user?.achievements) ? user.achievements : [];
+  const achievements = ACHIEVEMENT_DEFS.map((a) => ({ ...a, earned: earnedIds.includes(a.id) }));
 
   return (
     <div style={{ 

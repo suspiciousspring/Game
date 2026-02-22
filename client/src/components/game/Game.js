@@ -108,11 +108,11 @@ function Game() {
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <span style={{ color: '#00d4ff', fontSize: '14px', fontWeight: 'bold' }}>⚡</span>
-            <span style={{ color: '#fff', fontSize: '12px' }}>{Math.floor((user.resources && user.resources.energy) || 0).toLocaleString()}</span>
+            <span style={{ color: '#fff', fontSize: '12px' }}>{Math.floor((user.resources && user.resources.energy) || 0).toLocaleString()}/{(user.resources && user.resources.maxEnergy) || 500}</span>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <span style={{ color: '#4ecdc4', fontSize: '14px', fontWeight: 'bold' }}>🔧</span>
-            <span style={{ color: '#fff', fontSize: '12px' }}>{Math.floor((user.resources && user.resources.materials) || 0).toLocaleString()}</span>
+            <span style={{ color: '#4ecdc4', fontSize: '14px', fontWeight: 'bold' }}>🪵</span>
+            <span style={{ color: '#fff', fontSize: '12px' }}>{Math.floor((user.resources && user.resources.lumber) || 0).toLocaleString()}</span>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <span style={{ color: '#8bc34a', fontSize: '14px', fontWeight: 'bold' }}>🌾</span>
@@ -144,7 +144,7 @@ function Game() {
       {/* Floating menu */}
       <div style={menuButtonStyle}>
         <button onClick={() => setDialog('territory')} style={{ background: '#00d4ff', color: '#fff', border: 'none', borderRadius: 8, padding: '10px 18px', fontWeight: 600, cursor: 'pointer' }}>Territory</button>
-        <button onClick={() => setDialog('nexus')} style={{ background: '#ff6b60', color: '#fff', border: 'none', borderRadius: 8, padding: '10px 18px', fontWeight: 600, cursor: 'pointer' }}>Nexus Core</button>
+        <button onClick={() => setDialog('nexus')} style={{ background: '#ff6b60', color: '#fff', border: 'none', borderRadius: 8, padding: '10px 18px', fontWeight: 600, cursor: 'pointer' }}>Core</button>
         <button onClick={() => setDialog('profile')} style={{ background: '#4ecdc4', color: '#fff', border: 'none', borderRadius: 8, padding: '10px 18px', fontWeight: 600, cursor: 'pointer' }}>Profile</button>
         <button onClick={() => setDialog('country')} style={{ background: '#a259ff', color: '#fff', border: 'none', borderRadius: 8, padding: '10px 18px', fontWeight: 600, cursor: 'pointer' }}>Manage Country</button>
         <button onClick={() => setDialog('chat')} style={{ background: '#ffa726', color: '#fff', border: 'none', borderRadius: 8, padding: '10px 18px', fontWeight: 600, cursor: 'pointer' }}>Chat</button>
@@ -184,7 +184,7 @@ function Game() {
       {dialog === 'nexus' && (
         <div style={dialogStyle}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 16px', borderBottom: '1px solid #0f3460', flexShrink: 0 }}>
-            <h3 style={{ margin: 0, color: '#ff6b60' }}>Nexus Core</h3>
+            <h3 style={{ margin: 0, color: '#ff6b60' }}>Core</h3>
             <button onClick={() => setDialog(null)} style={{ background: 'none', color: '#fff', border: 'none', fontSize: 22, cursor: 'pointer' }}>&times;</button>
           </div>
           <div style={{ 

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Routes, Route, useHistory } from 'react-router-dom';
 import styled, { keyframes } from 'styled-components';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -14,7 +14,9 @@ import {
   FiMessageSquare,
   FiBell,
   FiRefreshCw,
-  FiBriefcase
+  FiBriefcase,
+  FiPackage,
+  FiCpu
 } from 'react-icons/fi';
 import { useAuthStore } from '../../stores/authStore';
 import { useGameStore } from '../../stores/gameStore';
@@ -266,6 +268,8 @@ const LogoutButton = styled(motion.button)`
 const GameLayout = () => {
   const [activeTab, setActiveTab] = useState('map');
   const [showNotifications, setShowNotifications] = useState(false);
+  const [manageCountryTerritoryId, setManageCountryTerritoryId] = useState(null);
+  const [viewOtherTerritoryId, setViewOtherTerritoryId] = useState(null);
   const { user, logout, gatherResources } = useAuthStore();
   const { 
     isConnected, 
@@ -299,13 +303,18 @@ const GameLayout = () => {
     }
   };
 
+  const onOpenManageTerritory = useCallback((id) => {
+    setActiveTab('country');
+    setManageCountryTerritoryId(id);
+  }, []);
+  const onViewOtherTerritory = useCallback((id) => setViewOtherTerritoryId(id), []);
+
   const navItems = [
     { id: 'map', label: 'World Map', icon: FiMap },
-    { id: 'territory', label: 'Territory', icon: FiShield },
     { id: 'work', label: 'Work', icon: FiBriefcase },
-    { id: 'nexus', label: 'Nexus Core', icon: FiZap },
+    { id: 'nexus', label: 'Core', icon: FiZap },
     { id: 'profile', label: 'Profile', icon: FiUser },
-    { id: 'country', label: 'Manage Country', icon: FiSettings },
+    { id: 'country', label: 'Manage Country', icon: FiGlobe },
     { id: 'chat', label: 'Chat', icon: FiMessageSquare },
     { id: 'settings', label: 'Settings', icon: FiSettings },
   ];
@@ -349,14 +358,28 @@ const GameLayout = () => {
               <FiZap />
               Energy
             </ResourceLabel>
-            <ResourceValue>{typeof user?.resources?.energy === 'number' ? user.resources.energy : 0}</ResourceValue>
+            <ResourceValue>{typeof user?.resources?.energy === 'number' ? user.resources.energy : 0}/{typeof user?.resources?.maxEnergy === 'number' ? user.resources.maxEnergy : 500}</ResourceValue>
           </ResourceItem>
           <ResourceItem>
             <ResourceLabel>
               <FiShield />
-              Materials
+              Lumber
             </ResourceLabel>
-            <ResourceValue>{typeof user?.resources?.materials === 'number' ? user.resources.materials : 0}</ResourceValue>
+            <ResourceValue>{typeof user?.resources?.lumber === 'number' ? user.resources.lumber : 0}</ResourceValue>
+          </ResourceItem>
+          <ResourceItem>
+            <ResourceLabel>
+              <FiBriefcase />
+              Supplies
+            </ResourceLabel>
+            <ResourceValue>{typeof user?.resources?.supplies === 'number' ? user.resources.supplies : 0}</ResourceValue>
+          </ResourceItem>
+          <ResourceItem>
+            <ResourceLabel>
+              <FiZap />
+              Essence
+            </ResourceLabel>
+            <ResourceValue>{typeof user?.resources?.essence === 'number' ? user.resources.essence : 0}</ResourceValue>
           </ResourceItem>
           <ResourceItem>
             <ResourceLabel>
@@ -364,6 +387,20 @@ const GameLayout = () => {
               Influence
             </ResourceLabel>
             <ResourceValue>{typeof user?.resources?.influence === 'number' ? user.resources.influence : 0}</ResourceValue>
+          </ResourceItem>
+          <ResourceItem>
+            <ResourceLabel>
+              <FiPackage />
+              Food
+            </ResourceLabel>
+            <ResourceValue>{typeof user?.resources?.food === 'number' ? user.resources.food : 0}</ResourceValue>
+          </ResourceItem>
+          <ResourceItem>
+            <ResourceLabel>
+              <FiCpu />
+              Technology
+            </ResourceLabel>
+            <ResourceValue>{typeof user?.resources?.technology === 'number' ? user.resources.technology : 0}</ResourceValue>
           </ResourceItem>
           <button
             style={{
@@ -434,7 +471,10 @@ const GameLayout = () => {
         >
           {/* World map always visible, full size */}
           <div style={{ position: 'absolute', inset: 0, paddingTop: '60px' }}>
-            <WorldMap />
+            <WorldMap
+              onOpenManageTerritory={onOpenManageTerritory}
+              onViewOtherTerritory={onViewOtherTerritory}
+            />
           </div>
 
           {/* Tab panels overlay on the right third when a non-map tab is selected */}
@@ -461,11 +501,15 @@ const GameLayout = () => {
                   boxShadow: '-8px 0 24px rgba(0,0,0,0.4)',
                 }}
               >
-                {activeTab === 'territory' && <TerritoryView />}
                 {activeTab === 'work' && <Work />}
                 {activeTab === 'nexus' && <NexusCore />}
                 {activeTab === 'profile' && <PlayerProfile />}
-                {activeTab === 'country' && <CountryManagement />}
+                {activeTab === 'country' && (
+                  <CountryManagement
+                    initialTerritoryId={manageCountryTerritoryId}
+                    onClearInitial={() => setManageCountryTerritoryId(null)}
+                  />
+                )}
                 {activeTab === 'chat' && <Chat />}
                 {activeTab === 'settings' && <Settings />}
               </motion.div>
@@ -474,7 +518,21 @@ const GameLayout = () => {
         </ContentArea>
 
         {showNotifications && (
-          <Notifications onClose={() => setShowNotifications(false)} />
+          <div style={{ position: 'fixed', top: 60, right: 0, bottom: 0, width: 380, maxWidth: '90vw', background: 'rgba(22, 33, 62, 0.98)', borderLeft: '1px solid rgba(0, 212, 255, 0.3)', boxShadow: '-8px 0 24px rgba(0,0,0,0.4)', zIndex: 1000, overflowY: 'auto' }}>
+            <Notifications onClose={() => setShowNotifications(false)} />
+          </div>
+        )}
+
+        {viewOtherTerritoryId && (
+          <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.8)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>
+            <div style={{ background: '#1a1a2e', maxWidth: 420, maxHeight: '85vh', overflow: 'auto', borderRadius: 12, padding: 24, border: '1px solid #0f3460' }}>
+              <TerritoryView
+                singleTerritoryId={viewOtherTerritoryId}
+                readOnly
+                onBack={() => setViewOtherTerritoryId(null)}
+              />
+            </div>
+          </div>
         )}
       </MainContent>
     </GameContainer>

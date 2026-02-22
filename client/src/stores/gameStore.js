@@ -143,7 +143,7 @@ const useGameStore = create((set, get) => ({
     socket.on('resourcesCollected', (data) => {
       const { collected, experience, levelUp, newLevel } = data;
       
-      toast.success(`Resources collected! +${collected.credits} credits, +${collected.energy} energy, +${collected.materials} materials`, {
+      toast.success(`Resources collected! +${collected.credits} credits, +${collected.energy} energy, +${collected.lumber ?? 0} lumber, +${collected.supplies ?? 0} supplies`, {
         duration: 4000
       });
       
@@ -155,11 +155,14 @@ const useGameStore = create((set, get) => ({
       
       const u = useAuthStore.getState().user;
       const r = (u && u.resources) || {};
+      const maxE = typeof r.maxEnergy === 'number' ? r.maxEnergy : 500;
+      const newEnergy = Math.min((r.energy ?? 0) + (collected.energy ?? 0), maxE);
       useAuthStore.getState().updateUser({
         resources: {
           credits: (r.credits ?? 0) + (collected.credits ?? 0),
-          energy: (r.energy ?? 0) + (collected.energy ?? 0),
-          materials: (r.materials ?? 0) + (collected.materials ?? 0)
+          energy: newEnergy,
+          lumber: (r.lumber ?? 0) + (collected.lumber ?? 0),
+          supplies: (r.supplies ?? 0) + (collected.supplies ?? 0)
         }
       });
     });
@@ -281,10 +284,10 @@ const useGameStore = create((set, get) => ({
     set({ alliances });
   },
 
-  // Add notification
+  // Add notification (timestamp for "time ago" in Notifications tab)
   addNotification: (notification) => {
     set(state => ({
-      notifications: [...state.notifications, { ...notification, id: Date.now() }]
+      notifications: [{ id: Date.now(), timestamp: new Date().toISOString(), ...notification }, ...state.notifications].slice(0, 100)
     }));
   },
 

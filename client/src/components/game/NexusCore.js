@@ -9,13 +9,7 @@ const NexusCore = () => {
   const [nexusData, setNexusData] = useState({
     energy: 0,
     maxEnergy: 1000,
-    level: 1,
-    upgrades: [
-      { id: 'energy_capacity', name: 'Energy Capacity', level: 3, maxLevel: 5, cost: 200 },
-      { id: 'energy_regen', name: 'Energy Regeneration', level: 2, maxLevel: 5, cost: 150 },
-      { id: 'influence_boost', name: 'Influence Boost', level: 1, maxLevel: 3, cost: 300 },
-      { id: 'global_range', name: 'Global Range', level: 2, maxLevel: 4, cost: 250 }
-    ]
+    level: 1
   });
 
   const [activeEvents] = useState([
@@ -41,6 +35,9 @@ const NexusCore = () => {
           level: data.nexusCore.level ?? prev.level
         }));
       }
+      if (data.success && data.user) {
+        updateUser(data.user);
+      }
     } catch {
       // Keep local state on error
     }
@@ -48,15 +45,36 @@ const NexusCore = () => {
 
   useEffect(() => {
     fetchNexusCore();
-    const interval = setInterval(fetchNexusCore, 10000);
-    return () => clearInterval(interval);
+    const intervalMs = 15000;
+    let intervalId = setInterval(fetchNexusCore, intervalMs);
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        clearInterval(intervalId);
+        intervalId = null;
+      } else {
+        if (!intervalId) {
+          fetchNexusCore();
+          intervalId = setInterval(fetchNexusCore, intervalMs);
+        }
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
   }, [fetchNexusCore]);
+
+  const essence = (user && user.resources && user.resources.essence) != null ? user.resources.essence : 0;
+  const lumber = (user && user.resources && user.resources.lumber) != null ? user.resources.lumber : 0;
+  const supplies = (user && user.resources && user.resources.supplies) != null ? user.resources.supplies : 0;
 
   const handleUpgrade = async (upgradeId) => {
     const upgrade = nexusData.upgrades.find(u => u.id === upgradeId);
     if (!upgrade || upgrade.level >= upgrade.maxLevel) return;
-    if (credits < upgrade.cost) {
-      toast.error('Insufficient credits! Need ' + upgrade.cost + ', have ' + credits);
+    const cost = upgrade.cost || {};
+    if ((cost.essence || 0) > essence || (cost.lumber || 0) > lumber || (cost.supplies || 0) > supplies || (cost.influence || 0) > influence) {
+      toast.error('Insufficient resources for this upgrade');
       return;
     }
 
@@ -68,13 +86,11 @@ const NexusCore = () => {
       });
 
       if (response.data.success) {
-        // Update local state
+        // Update local state (keep cost as object)
         setNexusData(prev => ({
           ...prev,
           upgrades: prev.upgrades.map(u => 
-            u.id === upgradeId 
-              ? { ...u, level: u.level + 1, cost: Math.floor(u.cost * 1.5) }
-              : u
+            u.id === upgradeId ? { ...u, level: Math.min((u.level || 1) + 1, u.maxLevel || 5) } : u
           )
         }));
         
@@ -112,7 +128,7 @@ const NexusCore = () => {
       });
 
       if (response.data.success) {
-        updateUser({ resources: response.data.resources });
+        updateUser({ resources: response.data.resources, ...(response.data.achievements && { achievements: response.data.achievements }) });
         if (response.data.nexusCore) {
           setNexusData(prev => ({
             ...prev,
@@ -120,6 +136,11 @@ const NexusCore = () => {
             maxEnergy: response.data.nexusCore.maxEnergy ?? prev.maxEnergy,
             level: response.data.nexusCore.level ?? prev.level
           }));
+        }
+        if (response.data.newAchievement) {
+          const { useGameStore } = await import('../../stores/gameStore');
+          useGameStore.getState().addNotification({ type: 'achievement', title: 'Achievement Unlocked', body: response.data.newAchievement.name, achievement: response.data.newAchievement });
+          toast.success(`Achievement: ${response.data.newAchievement.name}`, { icon: '🏆', duration: 5000 });
         }
         if (action === 'donate') {
           toast.success('Donated ' + amount + ' energy! Gained ' + Math.floor(amount / 10) + ' influence.');
@@ -146,7 +167,7 @@ const NexusCore = () => {
       overflowX: 'hidden'
     }}>
       <div style={{ marginBottom: '20px' }}>
-        <h4 style={{ color: '#ff6b60', margin: '0 0 16px 0', fontSize: '16px' }}>Nexus Core</h4>
+        <h4 style={{ color: '#ff6b60', margin: '0 0 16px 0', fontSize: '16px' }}>Core</h4>
         
         {/* Core Status */}
         <div style={{ marginBottom: '20px' }}>
@@ -221,37 +242,35 @@ const NexusCore = () => {
           </div>
         </div>
 
-        {/* Upgrades */}
+        {/* Single Core Level upgrade — Core level = Player level */}
         <div style={{ marginBottom: '20px' }}>
-          <h5 style={{ color: '#fff', margin: '0 0 12px 0', fontSize: '14px' }}>Core Upgrades</h5>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            {nexusData.upgrades.map(upgrade => (
-              <div key={upgrade.id} style={{ background: '#16213e', padding: '8px', borderRadius: '4px' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
-                  <span style={{ fontSize: '12px', color: '#fff', fontWeight: 'bold' }}>{upgrade.name}</span>
-                  <span style={{ fontSize: '11px', color: '#ccc' }}>Lv.{upgrade.level}/{upgrade.maxLevel}</span>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ fontSize: '11px', color: '#ccc' }}>Cost: {upgrade.cost} credits</span>
-                  <button
-                    onClick={() => handleUpgrade(upgrade.id)}
-                    disabled={upgrade.level >= upgrade.maxLevel || credits < upgrade.cost}
-                    style={{
-                      background: (upgrade.level >= upgrade.maxLevel || credits < upgrade.cost) ? '#666' : '#ff6b60',
-                      color: '#fff',
-                      border: 'none',
-                      borderRadius: '4px',
-                      padding: '4px 8px',
-                      fontSize: '10px',
-                      cursor: (upgrade.level >= upgrade.maxLevel || credits < upgrade.cost) ? 'not-allowed' : 'pointer',
-                      opacity: (upgrade.level >= upgrade.maxLevel || credits < upgrade.cost) ? 0.5 : 1
-                    }}
-                  >
-                    {upgrade.level >= upgrade.maxLevel ? 'Maxed' : 'Upgrade'}
-                  </button>
-                </div>
-              </div>
-            ))}
+          <h5 style={{ color: '#fff', margin: '0 0 12px 0', fontSize: '14px' }}>Upgrade Core Level</h5>
+          <p style={{ fontSize: '11px', color: '#888', margin: '0 0 8px 0' }}>Core level is your player level. Higher level = more core energy capacity. Cost increases each level.</p>
+          <div style={{ background: '#16213e', padding: '12px', borderRadius: '6px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+              <span style={{ fontSize: '12px', color: '#fff', fontWeight: 'bold' }}>Core Level</span>
+              <span style={{ fontSize: '12px', color: '#ff6b60' }}>{coreLevel}{maxCoreLevel > 0 ? ` / ${maxCoreLevel}` : ''}</span>
+            </div>
+            <div style={{ fontSize: '11px', color: '#ccc', marginBottom: '8px' }}>
+              Next level cost: {levelUpCost.essence} essence, {levelUpCost.lumber} lumber, {levelUpCost.supplies} supplies
+            </div>
+            <button
+              onClick={handleCoreLevelUp}
+              disabled={coreLevel >= maxCoreLevel || !canAffordLevelUp}
+              style={{
+                width: '100%',
+                background: (coreLevel >= maxCoreLevel || !canAffordLevelUp) ? '#666' : '#ff6b60',
+                color: '#fff',
+                border: 'none',
+                borderRadius: '4px',
+                padding: '8px 12px',
+                fontSize: '12px',
+                cursor: (coreLevel >= maxCoreLevel || !canAffordLevelUp) ? 'not-allowed' : 'pointer',
+                opacity: (coreLevel >= maxCoreLevel || !canAffordLevelUp) ? 0.5 : 1
+              }}
+            >
+              {coreLevel >= maxCoreLevel ? 'Max level' : 'Upgrade Core Level'}
+            </button>
           </div>
         </div>
 

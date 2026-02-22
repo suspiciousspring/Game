@@ -76,14 +76,14 @@ function AppContent() {
                       Conquer real-world territories on an interactive global map. Every country is a battleground.
                     </p>
                   </div>
-                  {/* Nexus Core Preview */}
+                  {/* Core Preview */}
                   <div style={{
                     background: '#1a1a2e',
                     padding: '20px',
                     borderRadius: '8px',
                     border: '1px solid #0f3460'
                   }}>
-                    <h3 style={{ color: '#00d4ff', marginBottom: '15px' }}>⚡ Nexus Core</h3>
+                    <h3 style={{ color: '#00d4ff', marginBottom: '15px' }}>⚡ Core</h3>
                     <div style={{
                       height: '150px',
                       background: 'linear-gradient(135deg, #00ff00, #0099cc 100%)',
@@ -96,7 +96,7 @@ function AppContent() {
                       <span style={{ color: '#fff', fontSize: 48 }}>⚡</span>
                     </div>
                     <p style={{ color: '#e0e0e0', fontSize: '14px' }}>
-                      Build and control Nexus Cores to influence the global energy grid and dominate territories.
+                      Build and control your Core to manage energy and influence.
                     </p>
                   </div>
                   {/* Alliance System Preview */}

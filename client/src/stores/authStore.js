@@ -162,13 +162,13 @@ const useAuthStore = create(
           const data = response.data;
           if (data.success !== false) {
             const current = get().user || {};
-            set({
-              user: {
-                ...current,
-                country: data.country || payload.countryName,
-                currentTerritoryId: data.provinceId ?? current.currentTerritoryId
-              }
-            });
+            const next = {
+              ...current,
+              country: data.country || payload.countryName,
+              currentTerritoryId: data.provinceId ?? current.currentTerritoryId
+            };
+            if (data.achievements) next.achievements = data.achievements;
+            set({ user: next });
             return { success: true, data };
           }
           set({ error: data.message || 'Failed to claim country' });

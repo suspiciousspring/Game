@@ -46,50 +46,11 @@ class GameManager {
 
   async updateGameState() {
     try {
-      // Update all territories
+      // Update all territories: production fills territory storage only (users gather via Gather button)
       const territories = await Territory.findAll();
       for (const territory of territories) {
         territory.updateResources(1/12); // 5 minutes = 1/12 hour
         await territory.save();
-      }
-
-      // Update user resources from owned territories
-      const users = await User.findAll({ include: [{ model: Territory, as: 'ownedTerritories' }] });
-      for (const user of users) {
-        if (user.ownedTerritories && user.ownedTerritories.length > 0) {
-          // Accumulate resources from all owned territories
-          const totalProduction = { credits: 0, energy: 0, materials: 0, food: 0, technology: 0 };
-          
-          for (const territory of user.ownedTerritories) {
-            // Calculate production based on territory production rates
-            const hours = 1/12; // 5 minutes
-            Object.keys(totalProduction).forEach(resource => {
-              if (territory.production && territory.production[resource]) {
-                totalProduction[resource] += territory.production[resource] * hours;
-              }
-            });
-          }
-          
-          // Add to user resources
-          if (!user.resources) {
-            user.resources = { credits: 0, energy: 0, materials: 0, influence: 10 };
-          }
-          
-          const oldResources = { ...user.resources };
-          Object.keys(totalProduction).forEach(resource => {
-            if (user.resources[resource] !== undefined) {
-              user.resources[resource] = (user.resources[resource] || 0) + Math.floor(totalProduction[resource]);
-            }
-          });
-          
-          await user.save();
-          
-          // Notify user of resource update if they're connected
-          this.io.to(`user_${user.id}`).emit('resourcesUpdated', {
-            resources: user.resources,
-            production: totalProduction
-          });
-        }
       }
 
       // Update Nexus Core
@@ -258,47 +219,52 @@ class GameManager {
       const defaultTerritories = [
         {
           name: 'Nexus City',
+          countryName: 'Nexus',
           coordinates: { x: 0, y: 0 },
           type: 'urban',
           status: 'controlled',
-          resources: { credits: 5000, energy: 200, materials: 100, food: 200, technology: 50 },
-          production: { credits: 50, energy: 10, materials: 5, food: 8, technology: 2 },
+          resources: { credits: 0, lumber: 0, supplies: 0, food: 0, technology: 0 },
+          production: { credits: 18, lumber: 2, supplies: 2, food: 5, technology: 2 },
           population: { total: 5000, growth: 0.02, happiness: 75, loyalty: 80 }
         },
         {
           name: 'Iron Forge',
+          countryName: 'Nexus',
           coordinates: { x: 2, y: 1 },
           type: 'industrial',
           status: 'neutral',
-          resources: { credits: 2000, energy: 150, materials: 300, food: 100, technology: 20 },
-          production: { credits: 30, energy: 8, materials: 15, food: 3, technology: 1 },
+          resources: { credits: 0, lumber: 0, supplies: 0, food: 0, technology: 0 },
+          production: { credits: 22, lumber: 3, supplies: 3, food: 3, technology: 2 },
           population: { total: 3000, growth: 0.015, happiness: 60, loyalty: 65 }
         },
         {
           name: 'Green Valley',
+          countryName: 'Nexus',
           coordinates: { x: -1, y: 2 },
           type: 'rural',
           status: 'neutral',
-          resources: { credits: 1500, energy: 100, materials: 50, food: 400, technology: 10 },
-          production: { credits: 20, energy: 5, materials: 2, food: 12, technology: 1 },
+          resources: { credits: 0, lumber: 0, supplies: 0, food: 0, technology: 0 },
+          production: { credits: 15, lumber: 2, supplies: 2, food: 10, technology: 1 },
           population: { total: 2000, growth: 0.01, happiness: 70, loyalty: 70 }
         },
         {
           name: 'Tech Hub',
+          countryName: 'Nexus',
           coordinates: { x: 1, y: -1 },
           type: 'trading',
           status: 'neutral',
-          resources: { credits: 3000, energy: 250, materials: 80, food: 150, technology: 100 },
-          production: { credits: 40, energy: 12, materials: 3, food: 5, technology: 5 },
+          resources: { credits: 0, lumber: 0, supplies: 0, food: 0, technology: 0 },
+          production: { credits: 25, lumber: 2, supplies: 2, food: 4, technology: 5 },
           population: { total: 4000, growth: 0.018, happiness: 80, loyalty: 75 }
         },
         {
           name: 'Military Base Alpha',
+          countryName: 'Nexus',
           coordinates: { x: -2, y: 0 },
           type: 'military',
           status: 'neutral',
-          resources: { credits: 1000, energy: 120, materials: 200, food: 100, technology: 30 },
-          production: { credits: 15, energy: 6, materials: 8, food: 3, technology: 2 },
+          resources: { credits: 0, lumber: 0, supplies: 0, food: 0, technology: 0 },
+          production: { credits: 18, lumber: 3, supplies: 3, food: 4, technology: 2 },
           population: { total: 1500, growth: 0.008, happiness: 55, loyalty: 90 }
         }
       ];

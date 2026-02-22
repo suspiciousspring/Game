@@ -145,24 +145,28 @@ class SocketManager {
           // Calculate collection based on user skills and territory type
           const collectionMultiplier = this.calculateCollectionMultiplier(user, territory);
           
+          const tr = territory.resources || {};
           const collected = {
-            credits: Math.floor(territory.resources.credits * 0.1 * collectionMultiplier),
-            energy: Math.floor(territory.resources.energy * 0.1 * collectionMultiplier),
-            materials: Math.floor(territory.resources.materials * 0.1 * collectionMultiplier)
+            credits: Math.floor((tr.credits || 0) * 0.1 * collectionMultiplier),
+            energy: Math.floor((tr.energy || 0) * 0.1 * collectionMultiplier),
+            lumber: Math.floor((tr.lumber || 0) * 0.1 * collectionMultiplier),
+            supplies: Math.floor((tr.supplies || 0) * 0.1 * collectionMultiplier)
           };
 
-          // Update user resources
-          user.resources.credits += collected.credits;
-          user.resources.energy += collected.energy;
-          user.resources.materials += collected.materials;
+          user.resources = user.resources || {};
+          user.resources.credits = (user.resources.credits || 0) + collected.credits;
+          const maxE = typeof user.resources.maxEnergy === 'number' ? user.resources.maxEnergy : 500;
+          user.resources.energy = Math.min((user.resources.energy || 0) + collected.energy, maxE);
+          user.resources.lumber = (user.resources.lumber || 0) + collected.lumber;
+          user.resources.supplies = (user.resources.supplies || 0) + collected.supplies;
 
-          // Update territory resources
-          territory.resources.credits -= collected.credits;
-          territory.resources.energy -= collected.energy;
-          territory.resources.materials -= collected.materials;
+          territory.resources = territory.resources || {};
+          territory.resources.credits = Math.max(0, (tr.credits || 0) - collected.credits);
+          territory.resources.energy = Math.max(0, (tr.energy || 0) - collected.energy);
+          territory.resources.lumber = Math.max(0, (tr.lumber || 0) - collected.lumber);
+          territory.resources.supplies = Math.max(0, (tr.supplies || 0) - collected.supplies);
 
-          // Add experience
-          const expGain = Math.floor((collected.credits + collected.energy + collected.materials) * 0.1);
+          const expGain = Math.floor((collected.credits + collected.energy + (collected.lumber || 0) + (collected.supplies || 0)) * 0.1);
           const levelUp = user.addExperience(expGain);
 
           await user.save();
@@ -204,19 +208,17 @@ class SocketManager {
             return;
           }
 
-          // Check resource costs
           const costs = this.getBuildingCosts(buildingType);
-          if (user.resources.credits < costs.credits || 
-              user.resources.materials < costs.materials ||
-              user.resources.energy < costs.energy) {
+          const r = user.resources || {};
+          if ((r.credits || 0) < costs.credits || (r.lumber || 0) < (costs.lumber || 0) || (r.energy || 0) < costs.energy) {
             socket.emit('error', { message: 'Insufficient resources' });
             return;
           }
 
-          // Deduct resources
-          user.resources.credits -= costs.credits;
-          user.resources.materials -= costs.materials;
-          user.resources.energy -= costs.energy;
+          user.resources = user.resources || {};
+          user.resources.credits = (user.resources.credits || 0) - costs.credits;
+          user.resources.lumber = Math.max(0, (user.resources.lumber || 0) - (costs.lumber || 0));
+          user.resources.energy = Math.max(0, (user.resources.energy || 0) - costs.energy);
 
           // Add building to territory
           territory.addBuilding(buildingType);
@@ -383,17 +385,16 @@ class SocketManager {
 
   getBuildingCosts(buildingType) {
     const costs = {
-      factory: { credits: 500, materials: 100, energy: 50 },
-      farm: { credits: 300, materials: 50, energy: 20 },
-      power_plant: { credits: 800, materials: 150, energy: 100 },
-      research_lab: { credits: 1000, materials: 200, energy: 80 },
-      military_base: { credits: 1200, materials: 300, energy: 120 },
-      trading_post: { credits: 600, materials: 80, energy: 40 },
-      hospital: { credits: 700, materials: 120, energy: 60 },
-      school: { credits: 400, materials: 60, energy: 30 }
+      factory: { credits: 500, lumber: 100, energy: 50 },
+      farm: { credits: 300, lumber: 50, energy: 20 },
+      power_plant: { credits: 800, lumber: 150, energy: 100 },
+      research_lab: { credits: 1000, lumber: 200, energy: 80 },
+      military_base: { credits: 1200, lumber: 300, energy: 120 },
+      trading_post: { credits: 600, lumber: 80, energy: 40 },
+      hospital: { credits: 700, lumber: 120, energy: 60 },
+      school: { credits: 400, lumber: 60, energy: 30 }
     };
-    
-    return costs[buildingType] || { credits: 0, materials: 0, energy: 0 };
+    return costs[buildingType] || { credits: 0, lumber: 0, energy: 0 };
   }
 }
 

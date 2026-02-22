@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useCallback } from 'react';
 import { ComposableMap, Geographies, Geography, ZoomableGroup } from 'react-simple-maps';
 import axios from 'axios';
 import { useAuthStore, useApiBaseUrl } from '../../stores/authStore';
@@ -71,9 +71,9 @@ async function fetchWithTimeout(url, timeoutMs = 60000) {
   return res.json();
 }
 
-const WorldMap = () => {
+const WorldMap = ({ onOpenManageTerritory, onViewOtherTerritory }) => {
   const apiBaseUrl = useApiBaseUrl();
-  const { user, claimCountry, claimProvince } = useAuthStore();
+  const { user, claimCountry, claimProvince, updateUser } = useAuthStore();
   const invalidateProvinces = useGameStore((s) => s.invalidateProvinces);
   const [provincesByKey, setProvincesByKey] = useState({});
   const [loading, setLoading] = useState(true);
@@ -135,16 +135,21 @@ const WorldMap = () => {
     };
   }, [provincesByKey]);
 
-  const getProvinceColor = (geo) => {
+  // Precompute color per province key to avoid repeated lookups for thousands of geographies
+  const provinceColorMap = useMemo(() => {
+    const m = {};
+    for (const [key, rec] of Object.entries(provincesByKey)) {
+      m[key] = rec.ownerId === user?.id ? '#00d4ff' : rec.ownerId ? '#cc3333' : '#444';
+    }
+    return m;
+  }, [provincesByKey, user?.id]);
+
+  const getProvinceColor = useCallback((geo) => {
     const adm1 = getGeoAdm1Code(geo);
-    const country = getGeoCountry(geo);
-    const province = getGeoProvince(geo);
-    const record = lookupProvince(adm1, country, province);
-    if (!record) return '#444';
-    if (record.ownerId === user?.id) return '#00d4ff';
-    if (record.ownerId) return '#cc3333';
-    return '#444';
-  };
+    if (adm1 && provinceColorMap[adm1] !== undefined) return provinceColorMap[adm1];
+    const nameKey = `${getGeoCountry(geo)}|${getGeoProvince(geo)}`;
+    return provinceColorMap[nameKey] || '#444';
+  }, [provinceColorMap]);
 
   const handleAdmin1Click = (geo) => {
     const country = getGeoCountry(geo);
@@ -185,6 +190,11 @@ const WorldMap = () => {
     try {
       const result = await claimCountry(buildPayload(pendingGeo));
       if (result.success) {
+        if (result.data?.newAchievement) {
+          useGameStore.getState().addNotification({ type: 'achievement', title: 'Achievement Unlocked', body: result.data.newAchievement.name, achievement: result.data.newAchievement });
+          if (result.data.achievements) updateUser({ achievements: result.data.achievements });
+          toast.success(`Achievement: ${result.data.newAchievement.name}`, { icon: '🏆', duration: 5000 });
+        }
         toast.success(`Successfully claimed ${pendingGeo.province || 'a province'} in ${pendingGeo.country}!`);
         setShowConfirm(false);
         setPendingGeo(null);
@@ -206,6 +216,12 @@ const WorldMap = () => {
     try {
       const result = await claimProvince(buildPayload(selectedGeo));
       if (result.success) {
+        if (result.data?.newAchievement) {
+          useGameStore.getState().addNotification({ type: 'achievement', title: 'Achievement Unlocked', body: result.data.newAchievement.name, achievement: result.data.newAchievement });
+          if (result.data.achievements) updateUser({ achievements: result.data.achievements });
+          toast.success(`Achievement: ${result.data.newAchievement.name}`, { icon: '🏆', duration: 5000 });
+        }
+        if (result.data?.resources) updateUser({ resources: result.data.resources });
         toast.success(`Province claimed successfully for 500 credits!`);
         setSelectedGeo(null);
         invalidateProvinces();
@@ -314,6 +330,22 @@ const WorldMap = () => {
                 ? (selectedGeo.record.ownerId === user?.id ? 'Claimed by you' : 'Claimed by another player')
                 : 'Unclaimed'}
             </div>
+            {selectedGeo.record?.ownerId === user?.id && onOpenManageTerritory && selectedGeo.record?.id && (
+              <button
+                onClick={() => { onOpenManageTerritory(selectedGeo.record.id); setSelectedGeo(null); }}
+                style={{ marginTop: 8, marginRight: 8, background: '#00d4ff', color: '#fff', border: 'none', padding: '8px 16px', borderRadius: 6, cursor: 'pointer' }}
+              >
+                Manage territory
+              </button>
+            )}
+            {selectedGeo.record?.ownerId && selectedGeo.record.ownerId !== user?.id && onViewOtherTerritory && selectedGeo.record?.id && (
+              <button
+                onClick={() => { onViewOtherTerritory(selectedGeo.record.id); setSelectedGeo(null); }}
+                style={{ marginTop: 8, marginRight: 8, background: '#666', color: '#fff', border: 'none', padding: '8px 16px', borderRadius: 6, cursor: 'pointer' }}
+              >
+                View territory
+              </button>
+            )}
             {!selectedGeo.record?.ownerId && user?.country && (() => {
               const credits = (user?.resources?.credits != null) ? user.resources.credits : 0;
               const canAfford = credits >= 500;
@@ -415,4 +447,4 @@ const WorldMap = () => {
   );
 };
 
-export default WorldMap;
+export default React.memo(WorldMap);

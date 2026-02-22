@@ -42,22 +42,22 @@ const Territory = sequelize.define('Territory', {
     type: DataTypes.JSON,
     defaultValue: {
       credits: 0,
-      energy: 100,
-      materials: 50,
-      food: 100,
-      technology: 10
+      lumber: 0,
+      supplies: 0,
+      food: 0,
+      technology: 0
     }
   },
   
-  // Production rates as JSON
+  // Production rates (no energy - territories do not produce energy)
   production: {
     type: DataTypes.JSON,
     defaultValue: {
-      credits: 10,
-      energy: 5,
-      materials: 2,
-      food: 3,
-      technology: 1
+      credits: 18,
+      lumber: 2,
+      supplies: 2,
+      food: 5,
+      technology: 2
     }
   },
   
@@ -172,15 +172,23 @@ Territory.prototype.getWealth = function() {
 };
 
 Territory.prototype.updateResources = function(hours = 1) {
-  Object.keys(this.production).forEach(resource => {
-    if (this.resources[resource] !== undefined) {
-      this.resources[resource] += this.production[resource] * hours;
-    }
+  const res = this.resources || {};
+  const prod = this.production || {};
+  const pop = this.population || {};
+  const happiness = Math.max(0, Math.min(100, pop.happiness || 50));
+  const loyalty = Math.max(0, Math.min(100, pop.loyalty || 50));
+  // More happiness/loyalty = more production (up to 2x at 100/100)
+  const productionMultiplier = 1 + (happiness - 50) / 100 + (loyalty - 50) / 100;
+  Object.keys(prod).forEach(resource => {
+    if (resource === 'energy') return;
+    const current = typeof res[resource] === 'number' ? res[resource] : 0;
+    const add = (typeof prod[resource] === 'number' ? prod[resource] : 0) * hours * productionMultiplier;
+    res[resource] = current + add;
   });
-  
-  // Update population
-  this.population.total += this.population.total * this.population.growth * hours;
-  
+  this.resources = res;
+  if (pop.total != null) {
+    this.population.total = pop.total + pop.total * (pop.growth || 0.01) * hours;
+  }
   this.lastUpdate = new Date();
   return this;
 };
@@ -270,8 +278,8 @@ Territory.seedCountriesAndProvinces = async function() {
           countryName: country,
           type: 'urban',
           status: 'neutral',
-          resources: { credits: 0, energy: 50, materials: 20, food: 30, technology: 5 },
-          production: { credits: 5, energy: 2, materials: 1, food: 2, technology: 1 },
+          resources: { credits: 0, lumber: 0, supplies: 0, food: 0, technology: 0 },
+          production: { credits: 18, lumber: 2, supplies: 2, food: 5, technology: 2 },
           population: { total: 500, growth: 0.01, happiness: 20, loyalty: 15 },
           government: { type: 'anarchy', president: null, ministers: [], council: [], laws: [], taxRate: 0.05 },
           military: { defense: 2, troops: 0, maxTroops: 20, fortifications: 0, weapons: 0 },

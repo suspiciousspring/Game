@@ -1,32 +1,49 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAuthStore } from '../../stores/authStore';
+import toast from 'react-hot-toast';
+
+const DEFAULT_SETTINGS = {
+  notifications: {
+    chat: true,
+    combat: true,
+    resources: true,
+    alliance: true
+  },
+  graphics: {
+    quality: 'medium',
+    animations: true,
+    particles: true
+  },
+  sound: {
+    master: 80,
+    music: 60,
+    sfx: 70,
+    voice: 50
+  },
+  gameplay: {
+    autoCollect: false,
+    confirmActions: true,
+    showTutorials: true
+  }
+};
 
 const Settings = () => {
   const { user, updateProfile } = useAuthStore();
-  const [settings, setSettings] = useState({
-    notifications: {
-      chat: true,
-      combat: true,
-      resources: true,
-      alliance: true
-    },
-    graphics: {
-      quality: 'medium',
-      animations: true,
-      particles: true
-    },
-    sound: {
-      master: 80,
-      music: 60,
-      sfx: 70,
-      voice: 50
-    },
-    gameplay: {
-      autoCollect: false,
-      confirmActions: true,
-      showTutorials: true
+  const [settings, setSettings] = useState(DEFAULT_SETTINGS);
+
+  useEffect(() => {
+    if (user?.settings && typeof user.settings === 'object') {
+      setSettings(prev => ({
+        ...DEFAULT_SETTINGS,
+        ...prev,
+        ...user.settings,
+        notifications: { ...DEFAULT_SETTINGS.notifications, ...prev.notifications, ...(user.settings.notifications || {}) },
+        graphics: { ...DEFAULT_SETTINGS.graphics, ...prev.graphics, ...(user.settings.graphics || {}) },
+        sound: { ...DEFAULT_SETTINGS.sound, ...prev.sound, ...(user.settings.sound || {}) },
+        gameplay: { ...DEFAULT_SETTINGS.gameplay, ...prev.gameplay, ...(user.settings.gameplay || {}) }
+      }));
     }
-  });
+  }, [user?.settings]);
 
   const handleSettingChange = (category, key, value) => {
     setSettings(prev => ({
@@ -41,9 +58,10 @@ const Settings = () => {
   const saveSettings = async () => {
     try {
       await updateProfile({ settings });
-      // You could add a toast notification here
+      toast.success('Settings saved');
     } catch (error) {
       console.error('Failed to save settings:', error);
+      toast.error(error?.message || 'Failed to save settings');
     }
   };
 

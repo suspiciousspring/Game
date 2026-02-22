@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useAuthStore, useApiBaseUrl } from '../../stores/authStore';
 import axios from 'axios';
 import toast from 'react-hot-toast';
@@ -9,6 +9,7 @@ const Work = () => {
   const [status, setStatus] = useState(null);
   const [loading, setLoading] = useState(false);
   const [countdown, setCountdown] = useState(0);
+  const countdownRef = useRef(0);
 
   const fetchStatus = async () => {
     if (!token) return;
@@ -16,10 +17,12 @@ const Work = () => {
       const { data } = await axios.get(`${apiBaseUrl}/game/work-status`, {
         headers: { Authorization: `Bearer ${token}` }
       });
-      setStatus(data || { canWork: true, rewards: { credits: 50, energy: 25, materials: 15, food: 10 } });
-      setCountdown((data?.cooldownRemaining ?? 0));
+      setStatus(data || { canWork: true, rewards: { credits: 50, energy: 80, lumber: 10, supplies: 10, essence: 5, food: 15, technology: 8 } });
+      const remaining = data?.cooldownRemaining ?? 0;
+      setCountdown(remaining);
+      countdownRef.current = remaining;
     } catch {
-      setStatus({ canWork: true, rewards: { credits: 50, energy: 25, materials: 15, food: 10 }, cooldownMinutes: 5 });
+      setStatus({ canWork: true, rewards: { credits: 50, energy: 80, lumber: 10, supplies: 10, essence: 5, food: 15, technology: 8 }, cooldownMinutes: 60 });
     }
   };
 
@@ -27,16 +30,19 @@ const Work = () => {
     fetchStatus();
   }, [token]);
 
+  // Throttle countdown updates: every 1s when <= 60s, else every 10s to reduce re-renders
   useEffect(() => {
-    if (countdown <= 0) return;
+    if (countdownRef.current <= 0) return;
     const t = setInterval(() => {
-      setCountdown((c) => {
-        if (c <= 1) {
-          fetchStatus();
-          return 0;
-        }
-        return c - 1;
-      });
+      countdownRef.current -= 1;
+      const c = countdownRef.current;
+      if (c <= 0) {
+        fetchStatus();
+        setCountdown(0);
+        return;
+      }
+      const shouldUpdate = c <= 60 || c % 10 === 0;
+      if (shouldUpdate) setCountdown(c);
     }, 1000);
     return () => clearInterval(t);
   }, [countdown]);
@@ -53,13 +59,14 @@ const Work = () => {
         setStatus({ ...status, canWork: false, cooldownRemaining: 300 });
         setCountdown(300);
         const e = data.earned || {};
-        toast.success(`Work complete! +${e.credits || 0} credits, +${e.energy || 0} energy, +${e.materials || 0} materials`);
+        toast.success(`Work complete! +${e.credits || 0} credits, +${e.energy || 0} energy, +${e.lumber || 0} lumber, +${e.supplies || 0} supplies, +${e.essence || 0} essence`);
         fetchStatus();
       }
     } catch (err) {
       const msg = err.response?.data?.message || 'Failed to work';
       toast.error(msg);
       if (err.response?.data?.cooldownRemaining) {
+        countdownRef.current = err.response.data.cooldownRemaining;
         setCountdown(err.response.data.cooldownRemaining);
       }
       fetchStatus();
@@ -69,7 +76,7 @@ const Work = () => {
   };
 
   const canWork = status?.canWork !== false;
-  const rewards = status?.rewards || { credits: 50, energy: 25, materials: 15, food: 10 };
+  const rewards = status?.rewards || { credits: 50, energy: 80, lumber: 10, supplies: 10, essence: 5, food: 15, technology: 8 };
 
   return (
     <div style={{
@@ -96,8 +103,11 @@ const Work = () => {
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
           <span style={{ color: '#00d4ff' }}>+{rewards.credits} credits</span>
           <span style={{ color: '#ffaa00' }}>+{rewards.energy} energy</span>
-          <span style={{ color: '#88cc88' }}>+{rewards.materials} materials</span>
-          <span style={{ color: '#ffcc66' }}>+{rewards.food} food</span>
+          <span style={{ color: '#88cc88' }}>+{rewards.lumber || 0} lumber</span>
+          <span style={{ color: '#aaccff' }}>+{rewards.supplies || 0} supplies</span>
+          <span style={{ color: '#cc88ff' }}>+{rewards.essence || 0} essence</span>
+          <span style={{ color: '#ffcc66' }}>+{rewards.food || 0} food</span>
+          <span style={{ color: '#a259ff' }}>+{rewards.technology || 0} tech</span>
         </div>
       </div>
 
@@ -127,7 +137,7 @@ const Work = () => {
           color: '#ffaa00',
           textAlign: 'center',
         }}>
-          Rest required. Next work in <strong>{countdown}</strong>s
+          Rest required. Next work in <strong>{Math.floor(countdown / 60)} min {countdown % 60} sec</strong>
         </div>
       )}
     </div>

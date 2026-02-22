@@ -5,17 +5,29 @@ const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 const Territory = require('../models/Territory');
 
-// Normalize user.resources so missing/undefined values are 0 (prevents "undefined >= cost" from passing)
+// Normalize user.resources; energy is capped by maxEnergy
 function getPlayerResources(user) {
   const r = user.resources && typeof user.resources === 'object' ? user.resources : {};
+  const maxE = typeof r.maxEnergy === 'number' ? r.maxEnergy : 500;
+  const energy = typeof r.energy === 'number' ? Math.min(r.energy, maxE) : 0;
   return {
     credits: typeof r.credits === 'number' ? r.credits : 0,
-    energy: typeof r.energy === 'number' ? r.energy : 0,
-    materials: typeof r.materials === 'number' ? r.materials : 0,
+    energy,
+    maxEnergy: maxE,
     food: typeof r.food === 'number' ? r.food : 0,
     technology: typeof r.technology === 'number' ? r.technology : 0,
-    influence: typeof r.influence === 'number' ? r.influence : 0
+    influence: typeof r.influence === 'number' ? r.influence : 0,
+    lumber: typeof r.lumber === 'number' ? r.lumber : 0,
+    supplies: typeof r.supplies === 'number' ? r.supplies : 0,
+    essence: typeof r.essence === 'number' ? r.essence : 0
   };
+}
+
+function addEnergyCapped(user, amount) {
+  const r = getPlayerResources(user);
+  const maxE = r.maxEnergy || 500;
+  const next = { ...user.resources, energy: Math.min((r.energy || 0) + amount, maxE) };
+  user.resources = next;
 }
 
 function setPlayerResources(user, resources) {
@@ -30,15 +42,80 @@ function setPlayerResources(user, resources) {
 function deductResources(user, amounts) {
   const r = getPlayerResources(user);
   const next = {
+    ...r,
     credits: Math.max(0, r.credits - (amounts.credits || 0)),
     energy: Math.max(0, r.energy - (amounts.energy || 0)),
-    materials: Math.max(0, r.materials - (amounts.materials || 0)),
     food: Math.max(0, r.food - (amounts.food || 0)),
-    technology: r.technology,
-    influence: Math.max(0, r.influence - (amounts.influence || 0))
+    influence: Math.max(0, r.influence - (amounts.influence || 0)),
+    lumber: Math.max(0, r.lumber - (amounts.lumber || 0)),
+    supplies: Math.max(0, r.supplies - (amounts.supplies || 0)),
+    essence: Math.max(0, r.essence - (amounts.essence || 0))
   };
   user.resources = next;
   return next;
+}
+
+// Territory upkeep: costs CORE energy per territory per day; happiness/loyalty reduce rate
+const UPKEEP_ENERGY_PER_TERRITORY_PER_DAY = 5;
+function upkeepPerTerritoryPerDay(territory) {
+  const pop = territory.population || {};
+  const h = Math.max(0, Math.min(100, pop.happiness || 50));
+  const l = Math.max(0, Math.min(100, pop.loyalty || 50));
+  const modifier = Math.max(0.5, 1 - (h + l) / 200);
+  return UPKEEP_ENERGY_PER_TERRITORY_PER_DAY * modifier;
+}
+
+async function runTerritoryUpkeep(user) {
+  const territories = await Territory.findAll({
+    where: { ownerId: user.id },
+    order: [['updatedAt', 'DESC']]
+  });
+  if (territories.length === 0) return;
+  const nc = user.nexusCore && typeof user.nexusCore === 'object' ? { ...user.nexusCore } : { level: 1, energy: 0, maxEnergy: 1000 };
+  let coreEnergy = nc.energy || 0;
+  const now = new Date();
+  const lastAt = user.lastTerritoryUpkeepAt ? new Date(user.lastTerritoryUpkeepAt) : now;
+  const hoursSince = Math.max(0, (now - lastAt) / (1000 * 60 * 60));
+  let need = 0;
+  for (const t of territories) {
+    need += upkeepPerTerritoryPerDay(t) * (hoursSince / 24);
+  }
+  need = Math.floor(need);
+  if (need <= 0) {
+    user.lastTerritoryUpkeepAt = now;
+    return;
+  }
+  let keep = territories.length;
+  let totalNeed = need;
+  while (keep > 0 && coreEnergy < totalNeed) {
+    const dropTerritory = territories[keep - 1];
+    totalNeed -= Math.floor(upkeepPerTerritoryPerDay(dropTerritory) * (hoursSince / 24));
+    dropTerritory.ownerId = null;
+    await dropTerritory.save();
+    keep--;
+  }
+  if (keep > 0 && totalNeed > 0) {
+    nc.energy = Math.max(0, (nc.energy || 0) - totalNeed);
+    user.nexusCore = nc;
+  }
+  user.lastTerritoryUpkeepAt = now;
+}
+
+// Achievements: id -> { id, name, description }
+const ACHIEVEMENT_DEFS = {
+  first_territory: { id: 'first_territory', name: 'First Territory', description: 'Claimed your first territory', icon: '🏛️' },
+  first_build: { id: 'first_build', name: 'First Build', description: 'Built your first building', icon: '🏗️' },
+  core_level_2: { id: 'core_level_2', name: 'Core Growth', description: 'Leveled up your Core to level 2', icon: '⚡' },
+  alliance_leader: { id: 'alliance_leader', name: 'Alliance Leader', description: 'Formed an alliance', icon: '⚔️' }
+};
+
+function tryUnlockAchievement(user, achievementId) {
+  const list = Array.isArray(user.achievements) ? user.achievements : [];
+  if (list.includes(achievementId)) return null;
+  const def = ACHIEVEMENT_DEFS[achievementId];
+  if (!def) return null;
+  user.achievements = [...list, achievementId];
+  return def;
 }
 
 // JWT auth middleware
@@ -79,8 +156,8 @@ router.post('/claim-country', authenticateToken, async (req, res) => {
           adm1Code: adm1Code || null,
           type: 'urban',
           status: 'neutral',
-          resources: { credits: 100, energy: 100, materials: 50, food: 100, technology: 10 },
-          production: { credits: 10, energy: 5, materials: 2, food: 5, technology: 1 },
+          resources: { credits: 0, lumber: 0, supplies: 0, food: 0, technology: 0 },
+          production: { credits: 18, lumber: 2, supplies: 2, food: 5, technology: 2 },
           population: { total: 1000, growth: 0.02, happiness: 50, loyalty: 50 },
           government: { type: 'democracy', president: null, ministers: [], council: [], laws: [], taxRate: 0.1 },
           military: { defense: 10, troops: 0, maxTroops: 50, fortifications: 0, weapons: 0 },
@@ -103,8 +180,8 @@ router.post('/claim-country', authenticateToken, async (req, res) => {
         countryName: countryName,
         type: 'urban',
         status: 'neutral',
-        resources: { credits: 100, energy: 100, materials: 50, food: 100, technology: 10 },
-        production: { credits: 10, energy: 5, materials: 2, food: 5, technology: 1 },
+        resources: { credits: 0, lumber: 0, supplies: 0, food: 0, technology: 0 },
+        production: { credits: 18, lumber: 2, supplies: 2, food: 5, technology: 2 },
         population: { total: 1000, growth: 0.02, happiness: 50, loyalty: 50 },
         government: { type: 'democracy', president: null, ministers: [], council: [], laws: [], taxRate: 0.1 },
         military: { defense: 10, troops: 0, maxTroops: 50, fortifications: 0, weapons: 0 },
@@ -123,14 +200,17 @@ router.post('/claim-country', authenticateToken, async (req, res) => {
     await province.save();
     user.country = countryName;
     user.currentTerritoryId = province.id;
+    const newAchievement = tryUnlockAchievement(user, 'first_territory');
+    addStat(user, 'territoriesCaptured', 1);
     await user.save();
-    
-    res.json({ 
+
+    res.json({
       success: true,
-      message: 'Country claimed successfully', 
-      country: countryName, 
+      message: 'Country claimed successfully',
+      country: countryName,
       province: province.name,
-      provinceId: province.id
+      provinceId: province.id,
+      ...(newAchievement && { newAchievement, achievements: user.achievements })
     });
   } catch (error) {
     console.error('Claim country error:', error);
@@ -242,8 +322,8 @@ router.post('/claim-province', authenticateToken, async (req, res) => {
           adm1Code: adm1Code || null,
           type: 'urban',
           status: 'neutral',
-        resources: { credits: 50, energy: 75, materials: 25, food: 75, technology: 5 },
-        production: { credits: 5, energy: 3, materials: 1, food: 3, technology: 1 },
+        resources: { credits: 0, lumber: 0, supplies: 0, food: 0, technology: 0 },
+        production: { credits: 18, lumber: 2, supplies: 2, food: 5, technology: 2 },
         population: { total: 500, growth: 0.015, happiness: 45, loyalty: 45 },
         government: { type: 'democracy', president: null, ministers: [], council: [], laws: [], taxRate: 0.08 },
         military: { defense: 5, troops: 0, maxTroops: 25, fortifications: 0, weapons: 0 },
@@ -265,8 +345,8 @@ router.post('/claim-province', authenticateToken, async (req, res) => {
           countryName: countryName,
           type: 'urban',
           status: 'neutral',
-          resources: { credits: 50, energy: 75, materials: 25, food: 75, technology: 5 },
-          production: { credits: 5, energy: 3, materials: 1, food: 3, technology: 1 },
+resources: { credits: 0, lumber: 0, supplies: 0, food: 0, technology: 0 },
+        production: { credits: 18, lumber: 2, supplies: 2, food: 5, technology: 2 },
           population: { total: 500, growth: 0.015, happiness: 45, loyalty: 45 },
           government: { type: 'democracy', president: null, ministers: [], council: [], laws: [], taxRate: 0.08 },
           military: { defense: 5, troops: 0, maxTroops: 25, fortifications: 0, weapons: 0 },
@@ -285,10 +365,11 @@ router.post('/claim-province', authenticateToken, async (req, res) => {
     deductResources(user, { credits: FEE });
     province.ownerId = user.id;
     await province.save();
+    const newAchievement = tryUnlockAchievement(user, 'first_territory');
     await user.save();
-    
+
     console.log(`Province ${province.name} claimed by user ${user.id} for ${countryName}`);
-    
+
     res.json({
       success: true,
       message: 'Province claimed successfully',
@@ -296,7 +377,8 @@ router.post('/claim-province', authenticateToken, async (req, res) => {
       province: province.name,
       provinceId: province.id,
       creditsLeft: getPlayerResources(user).credits,
-      resources: getPlayerResources(user)
+      resources: getPlayerResources(user),
+      ...(newAchievement && { newAchievement, achievements: user.achievements })
     });
   } catch (error) {
     console.error('Claim province error:', error);
@@ -315,6 +397,33 @@ router.get('/my-provinces', authenticateToken, async (req, res) => {
     res.json({ provinces });
   } catch (error) {
     console.error('Get my provinces error:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// GET /upkeep-info - territory upkeep from core (for UI)
+router.get('/upkeep-info', authenticateToken, async (req, res) => {
+  try {
+    const user = await User.findByPk(req.userId);
+    if (!user) return res.status(404).json({ message: 'User not found' });
+    const territories = await Territory.findAll({ where: { ownerId: user.id } });
+    const nc = user.nexusCore && typeof user.nexusCore === 'object' ? user.nexusCore : { energy: 0, maxEnergy: 1000 };
+    let totalPerDay = 0;
+    const perTerritory = territories.map(t => {
+      const rate = upkeepPerTerritoryPerDay(t);
+      totalPerDay += rate;
+      return { territoryId: t.id, name: t.name, energyPerDay: Math.round(rate * 10) / 10 };
+    });
+    res.json({
+      energyPerTerritoryPerDayBase: UPKEEP_ENERGY_PER_TERRITORY_PER_DAY,
+      totalTerritories: territories.length,
+      totalUpkeepPerDay: Math.round(totalPerDay * 10) / 10,
+      coreEnergy: nc.energy ?? 0,
+      coreMaxEnergy: nc.maxEnergy ?? 1000,
+      perTerritory
+    });
+  } catch (error) {
+    console.error('Upkeep info error:', error);
     res.status(500).json({ message: 'Server error' });
   }
 });
@@ -343,6 +452,64 @@ router.get('/provinces-map', async (req, res) => {
   }
 });
 
+// GET /territory/:id - get one territory by id (for viewing own or others')
+router.get('/territory/:id', authenticateToken, async (req, res) => {
+  try {
+    const territory = await Territory.findByPk(req.params.id);
+    if (!territory) return res.status(404).json({ message: 'Territory not found' });
+    res.json({ territory: territory.toJSON() });
+  } catch (error) {
+    console.error('Get territory error:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// POST /territory-donate - give food/technology to territory to increase happiness/loyalty
+router.post('/territory-donate', authenticateToken, async (req, res) => {
+  try {
+    const { territoryId, food = 0, technology = 0 } = req.body;
+    if (!territoryId || (food <= 0 && technology <= 0)) {
+      return res.status(400).json({ success: false, message: 'Territory ID and at least one of food/technology required' });
+    }
+
+    const user = await User.findByPk(req.userId);
+    if (!user) return res.status(404).json({ success: false, message: 'User not found' });
+
+    const territory = await Territory.findByPk(territoryId);
+    if (!territory) return res.status(404).json({ success: false, message: 'Territory not found' });
+    if (territory.ownerId !== user.id) {
+      return res.status(403).json({ success: false, message: 'You do not own this territory' });
+    }
+
+    const playerRes = getPlayerResources(user);
+    const foodToGive = Math.min(Math.floor(food) || 0, playerRes.food || 0);
+    const techToGive = Math.min(Math.floor(technology) || 0, playerRes.technology || 0);
+    if (foodToGive <= 0 && techToGive <= 0) {
+      return res.status(400).json({ success: false, message: 'Insufficient food or technology to donate' });
+    }
+
+    deductResources(user, { food: foodToGive, technology: techToGive });
+    const pop = territory.population || { happiness: 50, loyalty: 50 };
+    let happiness = Math.max(0, Math.min(100, pop.happiness || 50));
+    let loyalty = Math.max(0, Math.min(100, pop.loyalty || 50));
+    if (foodToGive > 0) happiness = Math.min(100, happiness + (foodToGive / 10) * 0.5);
+    if (techToGive > 0) loyalty = Math.min(100, loyalty + (techToGive / 10) * 0.5);
+    territory.population = { ...pop, happiness: Math.round(happiness * 10) / 10, loyalty: Math.round(loyalty * 10) / 10 };
+    await user.save();
+    await territory.save();
+
+    res.json({
+      success: true,
+      message: 'Donated to territory',
+      resources: getPlayerResources(user),
+      territory: territory.toJSON()
+    });
+  } catch (error) {
+    console.error('Territory donate error:', error);
+    res.status(500).json({ success: false, message: 'Server error', error: error.message });
+  }
+});
+
 // GET /country-provinces/:countryName - get all provinces of a country
 router.get('/country-provinces/:countryName', async (req, res) => {
   try {
@@ -360,35 +527,45 @@ router.post('/gather-resources', authenticateToken, async (req, res) => {
   try {
     const user = await User.findByPk(req.userId);
     if (!user) return res.status(404).json({ message: 'User not found' });
+
+    await runTerritoryUpkeep(user);
+    await user.save();
     
-    // Get all territories owned by the user
     const territories = await Territory.findAll({ where: { ownerId: user.id } });
     if (territories.length === 0) {
       return res.status(400).json({ message: 'You do not own any territories' });
     }
     
-    // Gather resources from all owned territories
-    const gathered = { credits: 0, energy: 0, materials: 0, food: 0, technology: 0 };
+    // Gather ALL resources from each territory (territories start at 0, production fills them)
+    const gathered = { credits: 0, lumber: 0, supplies: 0, food: 0, technology: 0 };
     
     for (const territory of territories) {
       const tr = territory.resources || {};
-      const next = { ...tr };
-      Object.keys(gathered).forEach(key => {
-        if (tr[key] !== undefined) {
-          const amount = Math.floor(tr[key] * 0.1);
-          gathered[key] += amount;
-          next[key] = Math.max(0, tr[key] - amount);
-        }
+      ['credits', 'lumber', 'supplies', 'food', 'technology'].forEach(key => {
+        const amount = Math.floor(tr[key] || 0);
+        gathered[key] += amount;
       });
-      territory.resources = next;
+      territory.resources = {
+        ...tr,
+        credits: 0,
+        lumber: 0,
+        supplies: 0,
+        food: 0,
+        technology: 0
+      };
       await territory.save();
     }
     
     var playerRes = getPlayerResources(user);
-    Object.keys(gathered).forEach(function (k) {
-      playerRes[k] = (playerRes[k] || 0) + gathered[k];
-    });
-    setPlayerResources(user, playerRes);
+    const toSet = {
+      credits: playerRes.credits + gathered.credits,
+      lumber: playerRes.lumber + gathered.lumber,
+      supplies: playerRes.supplies + gathered.supplies,
+      food: playerRes.food + gathered.food,
+      technology: playerRes.technology + gathered.technology
+    };
+    setPlayerResources(user, toSet);
+    addStat(user, 'totalEarnings', gathered.credits || 0);
     await user.save();
 
     res.json({
@@ -402,14 +579,17 @@ router.post('/gather-resources', authenticateToken, async (req, res) => {
   }
 });
 
-// POST /work - earn resources with cooldown (5 min)
-const WORK_COOLDOWN_MS = 5 * 60 * 1000;
-const WORK_REWARDS = { credits: 50, energy: 25, materials: 15, food: 10 };
+// POST /work - earn resources with cooldown (1 hour to favor territory investment)
+const WORK_COOLDOWN_MS = 60 * 60 * 1000;
+const WORK_REWARDS = { credits: 50, energy: 80, lumber: 10, supplies: 10, essence: 5, food: 15, technology: 8 };
 
 router.post('/work', authenticateToken, async (req, res) => {
   try {
     const user = await User.findByPk(req.userId);
     if (!user) return res.status(404).json({ message: 'User not found' });
+
+    await runTerritoryUpkeep(user);
+    await user.save();
 
     const now = new Date();
     const lastWorked = user.lastWorkedAt ? new Date(user.lastWorkedAt) : null;
@@ -425,15 +605,20 @@ router.post('/work', authenticateToken, async (req, res) => {
       });
     }
 
+    addEnergyCapped(user, WORK_REWARDS.energy);
     const playerRes = getPlayerResources(user);
     const newRes = {
+      ...playerRes,
       credits: playerRes.credits + WORK_REWARDS.credits,
-      energy: playerRes.energy + WORK_REWARDS.energy,
-      materials: playerRes.materials + WORK_REWARDS.materials,
-      food: playerRes.food + WORK_REWARDS.food
+      lumber: playerRes.lumber + WORK_REWARDS.lumber,
+      supplies: playerRes.supplies + WORK_REWARDS.supplies,
+      essence: playerRes.essence + WORK_REWARDS.essence,
+      food: playerRes.food + WORK_REWARDS.food,
+      technology: playerRes.technology + WORK_REWARDS.technology
     };
     setPlayerResources(user, newRes);
     user.lastWorkedAt = now;
+    addStat(user, 'totalEarnings', WORK_REWARDS.credits);
     await user.save();
 
     res.json({
@@ -491,16 +676,16 @@ router.post('/build-building', authenticateToken, async (req, res) => {
       return res.status(403).json({ success: false, message: 'You do not own this territory' });
     }
 
-    // Building costs
+    // Building costs (supplies instead of energy for territory buildings)
     const buildingCosts = {
-      defense_tower: { credits: 500, materials: 100, energy: 50 },
-      factory: { credits: 300, materials: 80, energy: 40 },
-      hospital: { credits: 400, materials: 60, energy: 30 },
-      research_lab: { credits: 600, materials: 120, energy: 80 },
-      farm: { credits: 250, materials: 40, energy: 20 },
-      power_plant: { credits: 800, materials: 150, energy: 100 },
-      trading_post: { credits: 350, materials: 50, energy: 25 },
-      barracks: { credits: 450, materials: 100, energy: 50 }
+      defense_tower: { credits: 500, lumber: 100, supplies: 50 },
+      factory: { credits: 300, lumber: 80, supplies: 40 },
+      hospital: { credits: 400, lumber: 60, supplies: 30 },
+      research_lab: { credits: 600, lumber: 120, supplies: 80 },
+      farm: { credits: 250, lumber: 40, supplies: 20 },
+      power_plant: { credits: 800, lumber: 150, supplies: 100 },
+      trading_post: { credits: 350, lumber: 50, supplies: 25 },
+      barracks: { credits: 450, lumber: 100, supplies: 50 }
     };
 
     const cost = buildingCosts[buildingType];
@@ -508,20 +693,13 @@ router.post('/build-building', authenticateToken, async (req, res) => {
       return res.status(400).json({ success: false, message: 'Invalid building type' });
     }
 
-    // Check if user has enough resources
-    if (!user.resources) user.resources = {};
-    if (user.resources.credits < cost.credits || 
-        user.resources.materials < cost.materials || 
-        user.resources.energy < cost.energy) {
-      return res.status(400).json({ 
-        success: false, 
+    var playerRes = getPlayerResources(user);
+    if (playerRes.credits < cost.credits || playerRes.lumber < (cost.lumber || 0) || playerRes.supplies < (cost.supplies || 0)) {
+      return res.status(400).json({
+        success: false,
         message: 'Insufficient resources',
         required: cost,
-        current: {
-          credits: user.resources.credits || 0,
-          materials: user.resources.materials || 0,
-          energy: user.resources.energy || 0
-        }
+        current: { credits: playerRes.credits, lumber: playerRes.lumber, supplies: playerRes.supplies }
       });
     }
 
@@ -537,6 +715,7 @@ router.post('/build-building', authenticateToken, async (req, res) => {
       builtAt: new Date()
     });
 
+    const newAchievement = tryUnlockAchievement(user, 'first_build');
     await user.save();
     await territory.save();
 
@@ -544,7 +723,8 @@ router.post('/build-building', authenticateToken, async (req, res) => {
       success: true,
       message: 'Building constructed successfully',
       resources: getPlayerResources(user),
-      building: territory.buildings[territory.buildings.length - 1]
+      building: territory.buildings[territory.buildings.length - 1],
+      ...(newAchievement && { newAchievement })
     });
   } catch (error) {
     console.error('Build building error:', error);
@@ -577,17 +757,17 @@ router.post('/upgrade-building', authenticateToken, async (req, res) => {
     const building = territory.buildings[buildingIndex];
     const upgradeCost = {
       credits: 200 * building.level,
-      materials: 50 * building.level,
-      energy: 25 * building.level
+      lumber: 50 * building.level,
+      supplies: 25 * building.level
     };
 
     var playerRes = getPlayerResources(user);
-    if (playerRes.credits < upgradeCost.credits || playerRes.materials < upgradeCost.materials || playerRes.energy < upgradeCost.energy) {
+    if (playerRes.credits < upgradeCost.credits || playerRes.lumber < upgradeCost.lumber || playerRes.supplies < upgradeCost.supplies) {
       return res.status(400).json({
         success: false,
         message: 'Insufficient resources for upgrade',
         required: upgradeCost,
-        current: { credits: playerRes.credits, materials: playerRes.materials, energy: playerRes.energy }
+        current: { credits: playerRes.credits, lumber: playerRes.lumber, supplies: playerRes.supplies }
       });
     }
 
@@ -612,54 +792,53 @@ router.post('/upgrade-building', authenticateToken, async (req, res) => {
   }
 });
 
-// POST /nexus-upgrade
-router.post('/nexus-upgrade', authenticateToken, async (req, res) => {
+// POST /core-level-up - single upgrade: level up core (cost scales); core level = player level
+router.post('/core-level-up', authenticateToken, async (req, res) => {
   try {
-    const { upgradeId } = req.body;
-    if (!upgradeId) {
-      return res.status(400).json({ success: false, message: 'Upgrade ID required' });
-    }
-
     const user = await User.findByPk(req.userId);
     if (!user) return res.status(404).json({ success: false, message: 'User not found' });
 
-    // Upgrade costs (stored in user's nexus data or calculated)
-    const upgradeCosts = {
-      energy_capacity: { credits: 200, influence: 10 },
-      energy_regen: { credits: 150, influence: 5 },
-      influence_boost: { credits: 300, influence: 15 },
-      global_range: { credits: 250, influence: 12 }
-    };
-
-    const cost = upgradeCosts[upgradeId];
-    if (!cost) {
-      return res.status(400).json({ success: false, message: 'Invalid upgrade ID' });
+    const nc = user.nexusCore && typeof user.nexusCore === 'object' ? { ...user.nexusCore } : { level: 1, energy: 0, maxEnergy: 1000 };
+    const level = nc.level || 1;
+    const maxLevel = 20;
+    if (level >= maxLevel) {
+      return res.status(400).json({ success: false, message: 'Core already at max level' });
     }
 
+    const cost = {
+      essence: 15 * level,
+      lumber: 25 * level,
+      supplies: 20 * level
+    };
+
     var playerRes = getPlayerResources(user);
-    if (playerRes.credits < cost.credits || (cost.influence && playerRes.influence < cost.influence)) {
+    if (playerRes.essence < cost.essence || playerRes.lumber < cost.lumber || playerRes.supplies < cost.supplies) {
       return res.status(400).json({
         success: false,
-        message: 'Insufficient resources for upgrade',
+        message: 'Insufficient resources for core level up',
         required: cost,
-        current: { credits: playerRes.credits, influence: playerRes.influence }
+        current: { essence: playerRes.essence, lumber: playerRes.lumber, supplies: playerRes.supplies }
       });
     }
 
-    deductResources(user, {
-      credits: cost.credits,
-      influence: cost.influence || 0
-    });
-
+    deductResources(user, cost);
+    nc.level = level + 1;
+    nc.maxEnergy = 1000 + (nc.level - 1) * 500;
+    user.nexusCore = nc;
+    user.level = nc.level;
+    const newAchievementCore = (level === 1) ? tryUnlockAchievement(user, 'core_level_2') : null;
     await user.save();
 
     res.json({
       success: true,
-      message: 'Nexus upgrade completed',
-      resources: getPlayerResources(user)
+      message: 'Core leveled up to ' + nc.level,
+      resources: getPlayerResources(user),
+      nexusCore: { ...nc },
+      level: user.level,
+      ...(newAchievementCore && { newAchievement: newAchievementCore, achievements: user.achievements })
     });
   } catch (error) {
-    console.error('Nexus upgrade error:', error);
+    console.error('Core level up error:', error);
     res.status(500).json({ success: false, message: 'Server error', error: error.message });
   }
 });
@@ -697,7 +876,8 @@ router.post('/nexus-energy-action', authenticateToken, async (req, res) => {
     if (!user) return res.status(404).json({ success: false, message: 'User not found' });
 
     const nc = user.nexusCore && typeof user.nexusCore === 'object' ? { ...user.nexusCore } : { level: 1, energy: 0, maxEnergy: 1000 };
-    const playerRes = getPlayerResources(user);
+    let playerRes = getPlayerResources(user);
+    let newAchievementCore = null;
 
     if (action === 'donate') {
       if (playerRes.energy < amount) {
@@ -721,6 +901,7 @@ router.post('/nexus-energy-action', authenticateToken, async (req, res) => {
         nc.level = (nc.level || 1) + 1;
         nc.maxEnergy = 1000 + (nc.level - 1) * 500;
         nc.energy = 0;
+        newAchievementCore = tryUnlockAchievement(user, 'core_level_2');
       }
       setPlayerResources(user, playerRes);
       user.nexusCore = nc;
@@ -734,10 +915,11 @@ router.post('/nexus-energy-action', authenticateToken, async (req, res) => {
         });
       }
       nc.energy = (nc.energy || 0) - amount;
-      playerRes.energy += amount;
+      addEnergyCapped(user, amount);
+      const afterExtract = getPlayerResources(user);
       const influenceCost = Math.floor(amount / 10);
-      playerRes.influence = Math.max(0, playerRes.influence - influenceCost);
-      setPlayerResources(user, playerRes);
+      afterExtract.influence = Math.max(0, afterExtract.influence - influenceCost);
+      setPlayerResources(user, afterExtract);
       user.nexusCore = nc;
     }
 
@@ -747,7 +929,8 @@ router.post('/nexus-energy-action', authenticateToken, async (req, res) => {
       success: true,
       message: (action === 'donate' ? 'Energy donated' : 'Energy extracted') + ' successfully',
       resources: getPlayerResources(user),
-      nexusCore: { ...nc }
+      nexusCore: { ...nc },
+      ...(newAchievementCore && { newAchievement: newAchievementCore, achievements: user.achievements })
     });
   } catch (error) {
     console.error('Nexus energy action error:', error);
