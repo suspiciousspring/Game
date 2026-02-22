@@ -30,7 +30,7 @@ const Work = () => {
     fetchStatus();
   }, [token]);
 
-  // Throttle countdown updates: every 1s when <= 60s, else every 10s to reduce re-renders
+  // Count down every second and re-render so "X min Y sec" updates live
   useEffect(() => {
     if (countdownRef.current <= 0) return;
     const t = setInterval(() => {
@@ -41,8 +41,7 @@ const Work = () => {
         setCountdown(0);
         return;
       }
-      const shouldUpdate = c <= 60 || c % 10 === 0;
-      if (shouldUpdate) setCountdown(c);
+      setCountdown(c);
     }, 1000);
     return () => clearInterval(t);
   }, [countdown]);

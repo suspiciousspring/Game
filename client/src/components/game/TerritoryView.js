@@ -12,7 +12,10 @@ const TerritoryView = ({ provincesFromParent, initialSelectedId, readOnly, onBac
   const [selectedTerritoryId, setSelectedTerritoryId] = useState(initialSelectedId || null);
   const [singleTerritory, setSingleTerritory] = useState(null);
   const [loading, setLoading] = useState(!provincesFromParent && !singleTerritoryId);
-  const [selectedBuilding, setSelectedBuilding] = useState(null);
+  const [upkeepInfo, setUpkeepInfo] = useState(null);
+  const [donateFood, setDonateFood] = useState('');
+  const [donateTech, setDonateTech] = useState('');
+  const [donateLoading, setDonateLoading] = useState(false);
 
   const fetchProvinces = React.useCallback(async () => {
     if (!token) return;
@@ -41,8 +44,12 @@ const TerritoryView = ({ provincesFromParent, initialSelectedId, readOnly, onBac
     try {
       const r = await axios.get(`${apiBaseUrl}/game/upkeep-info`, { headers: { Authorization: `Bearer ${token}` } });
       setUpkeepInfo(r.data);
-    } catch { setUpkeepInfo(null); }
+    } catch (_) { setUpkeepInfo(null); }
   }, [token, apiBaseUrl]);
+
+  useEffect(() => {
+    if (!readOnly && token && (selectedTerritoryId || singleTerritoryId)) fetchUpkeep();
+  }, [readOnly, token, selectedTerritoryId, singleTerritoryId, fetchUpkeep]);
 
   useEffect(() => {
     if (singleTerritoryId && token) {

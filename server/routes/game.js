@@ -118,6 +118,13 @@ function tryUnlockAchievement(user, achievementId) {
   return def;
 }
 
+function addStat(user, key, amount) {
+  const stats = user.stats && typeof user.stats === 'object' ? { ...user.stats } : {};
+  const current = typeof stats[key] === 'number' ? stats[key] : 0;
+  stats[key] = current + (typeof amount === 'number' ? amount : 0);
+  user.stats = stats;
+}
+
 // JWT auth middleware
 const authenticateToken = (req, res, next) => {
   const authHeader = req.headers['authorization'];
@@ -418,8 +425,8 @@ router.get('/upkeep-info', authenticateToken, async (req, res) => {
       energyPerTerritoryPerDayBase: UPKEEP_ENERGY_PER_TERRITORY_PER_DAY,
       totalTerritories: territories.length,
       totalUpkeepPerDay: Math.round(totalPerDay * 10) / 10,
-      coreEnergy: nc.energy ?? 0,
-      coreMaxEnergy: nc.maxEnergy ?? 1000,
+      coreEnergy: (nc.energy != null ? nc.energy : 0),
+      coreMaxEnergy: (nc.maxEnergy != null ? nc.maxEnergy : 1000),
       perTerritory
     });
   } catch (error) {

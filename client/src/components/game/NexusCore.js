@@ -30,13 +30,10 @@ const NexusCore = () => {
       if (data.success && data.nexusCore) {
         setNexusData(prev => ({
           ...prev,
-          energy: data.nexusCore.energy ?? prev.energy,
-          maxEnergy: data.nexusCore.maxEnergy ?? prev.maxEnergy,
-          level: data.nexusCore.level ?? prev.level
+          energy: data.nexusCore.energy != null ? data.nexusCore.energy : prev.energy,
+          maxEnergy: data.nexusCore.maxEnergy != null ? data.nexusCore.maxEnergy : prev.maxEnergy,
+          level: data.nexusCore.level != null ? data.nexusCore.level : prev.level
         }));
-      }
-      if (data.success && data.user) {
-        updateUser(data.user);
       }
     } catch {
       // Keep local state on error
@@ -69,43 +66,40 @@ const NexusCore = () => {
   const lumber = (user && user.resources && user.resources.lumber) != null ? user.resources.lumber : 0;
   const supplies = (user && user.resources && user.resources.supplies) != null ? user.resources.supplies : 0;
 
-  const handleUpgrade = async (upgradeId) => {
-    const upgrade = nexusData.upgrades.find(u => u.id === upgradeId);
-    if (!upgrade || upgrade.level >= upgrade.maxLevel) return;
-    const cost = upgrade.cost || {};
-    if ((cost.essence || 0) > essence || (cost.lumber || 0) > lumber || (cost.supplies || 0) > supplies || (cost.influence || 0) > influence) {
-      toast.error('Insufficient resources for this upgrade');
-      return;
-    }
+  const coreLevel = nexusData.level || 1;
+  const maxCoreLevel = 20;
+  const levelUpCost = {
+    essence: 15 * coreLevel,
+    lumber: 25 * coreLevel,
+    supplies: 20 * coreLevel
+  };
+  const canAffordLevelUp = coreLevel < maxCoreLevel &&
+    essence >= levelUpCost.essence && lumber >= levelUpCost.lumber && supplies >= levelUpCost.supplies;
 
+  const handleCoreLevelUp = async () => {
+    if (coreLevel >= maxCoreLevel || !canAffordLevelUp) return;
     try {
-      const response = await axios.post(`${apiBaseUrl}/game/nexus-upgrade`, {
-        upgradeId
-      }, {
+      const response = await axios.post(`${apiBaseUrl}/game/core-level-up`, {}, {
         headers: { Authorization: `Bearer ${token}` }
       });
-
       if (response.data.success) {
-        // Update local state (keep cost as object)
         setNexusData(prev => ({
           ...prev,
-          upgrades: prev.upgrades.map(u => 
-            u.id === upgradeId ? { ...u, level: Math.min((u.level || 1) + 1, u.maxLevel || 5) } : u
-          )
+          level: (response.data.nexusCore && response.data.nexusCore.level) != null ? response.data.nexusCore.level : prev.level + 1,
+          maxEnergy: (response.data.nexusCore && response.data.nexusCore.maxEnergy) != null ? response.data.nexusCore.maxEnergy : prev.maxEnergy,
+          energy: (response.data.nexusCore && response.data.nexusCore.energy) != null ? response.data.nexusCore.energy : prev.energy
         }));
-        
-        // Update user resources
-        updateUser({ resources: response.data.resources });
-        toast.success(`${upgrade.name} upgraded to level ${upgrade.level + 1}!`);
+        updateUser({ resources: response.data.resources, level: response.data.level != null ? response.data.level : response.data.nexusCore && response.data.nexusCore.level });
+        if (response.data.newAchievement) {
+          const { useGameStore } = await import('../../stores/gameStore');
+          useGameStore.getState().addNotification({ type: 'achievement', title: 'Achievement Unlocked', body: response.data.newAchievement.name, achievement: response.data.newAchievement });
+          toast.success('Achievement: ' + response.data.newAchievement.name, { icon: '🏆', duration: 5000 });
+        }
+        toast.success('Core leveled up to ' + (response.data.nexusCore && response.data.nexusCore.level ? response.data.nexusCore.level : coreLevel + 1) + '! Player level = Core level.');
       }
     } catch (error) {
-      const message = error.response?.data?.message || 'Failed to upgrade';
+      const message = error.response && error.response.data && error.response.data.message ? error.response.data.message : 'Failed to upgrade core';
       toast.error(message);
-      if (error.response?.data?.required && error.response?.data?.current) {
-        const req = error.response.data.required;
-        const curr = error.response.data.current;
-        toast.error(`Need: ${req.credits} credits, ${req.influence || 0} influence | Have: ${curr.credits} credits, ${curr.influence || 0} influence`);
-      }
     }
   };
 
@@ -132,9 +126,9 @@ const NexusCore = () => {
         if (response.data.nexusCore) {
           setNexusData(prev => ({
             ...prev,
-            energy: response.data.nexusCore.energy ?? prev.energy,
-            maxEnergy: response.data.nexusCore.maxEnergy ?? prev.maxEnergy,
-            level: response.data.nexusCore.level ?? prev.level
+            energy: response.data.nexusCore.energy != null ? response.data.nexusCore.energy : prev.energy,
+            maxEnergy: response.data.nexusCore.maxEnergy != null ? response.data.nexusCore.maxEnergy : prev.maxEnergy,
+            level: response.data.nexusCore.level != null ? response.data.nexusCore.level : prev.level
           }));
         }
         if (response.data.newAchievement) {

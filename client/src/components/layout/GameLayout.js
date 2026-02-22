@@ -16,7 +16,8 @@ import {
   FiRefreshCw,
   FiBriefcase,
   FiPackage,
-  FiCpu
+  FiCpu,
+  FiLayers
 } from 'react-icons/fi';
 import { useAuthStore } from '../../stores/authStore';
 import { useGameStore } from '../../stores/gameStore';
@@ -314,7 +315,7 @@ const GameLayout = () => {
     { id: 'work', label: 'Work', icon: FiBriefcase },
     { id: 'nexus', label: 'Core', icon: FiZap },
     { id: 'profile', label: 'Profile', icon: FiUser },
-    { id: 'country', label: 'Manage Country', icon: FiGlobe },
+    { id: 'country', label: 'Manage Country', icon: FiLayers },
     { id: 'chat', label: 'Chat', icon: FiMessageSquare },
     { id: 'settings', label: 'Settings', icon: FiSettings },
   ];
