@@ -70,7 +70,10 @@ dist
 
 # Gatsby files
 .cache/
-public
+/public
+
+# User uploads (not CRA static assets in client/public/)
+server/public/uploads/
 
 # Large optional map data (run: npm run fetch-provinces in client/)
 client/public/ne_10m_admin_1_states_provinces.geojson
