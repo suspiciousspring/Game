@@ -29,6 +29,17 @@ const Alliance = sequelize.define('Alliance', {
     type: DataTypes.TEXT,
     allowNull: true
   },
+
+  flagUrl: {
+    type: DataTypes.STRING(512),
+    allowNull: true,
+    comment: 'URL or path to alliance flag image'
+  },
+  // Hex color for map (alliance-owned territories)
+  color: {
+    type: DataTypes.STRING(20),
+    allowNull: true
+  },
   
   // Alliance leadership
   leaderId: {

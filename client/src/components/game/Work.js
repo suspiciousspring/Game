@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useAuthStore, useApiBaseUrl } from '../../stores/authStore';
 import axios from 'axios';
 import toast from 'react-hot-toast';
@@ -9,9 +9,8 @@ const Work = () => {
   const [status, setStatus] = useState(null);
   const [loading, setLoading] = useState(false);
   const [countdown, setCountdown] = useState(0);
-  const countdownRef = useRef(0);
 
-  const fetchStatus = async () => {
+  const fetchStatus = useCallback(async () => {
     if (!token) return;
     try {
       const { data } = await axios.get(`${apiBaseUrl}/game/work-status`, {
@@ -20,31 +19,30 @@ const Work = () => {
       setStatus(data || { canWork: true, rewards: { credits: 50, energy: 80, lumber: 10, supplies: 10, essence: 5, food: 15, technology: 8 } });
       const remaining = data?.cooldownRemaining ?? 0;
       setCountdown(remaining);
-      countdownRef.current = remaining;
     } catch {
       setStatus({ canWork: true, rewards: { credits: 50, energy: 80, lumber: 10, supplies: 10, essence: 5, food: 15, technology: 8 }, cooldownMinutes: 60 });
     }
-  };
+  }, [token, apiBaseUrl]);
 
   useEffect(() => {
     fetchStatus();
-  }, [token]);
+  }, [fetchStatus]);
 
-  // Count down every second and re-render so "X min Y sec" updates live
+  // Single interval while on cooldown: tick every second without restarting effect (so UI updates every second)
   useEffect(() => {
-    if (countdownRef.current <= 0) return;
+    if (countdown <= 0) return;
     const t = setInterval(() => {
-      countdownRef.current -= 1;
-      const c = countdownRef.current;
-      if (c <= 0) {
-        fetchStatus();
-        setCountdown(0);
-        return;
-      }
-      setCountdown(c);
+      setCountdown(prev => {
+        const next = prev - 1;
+        if (next <= 0) {
+          fetchStatus();
+          return 0;
+        }
+        return next;
+      });
     }, 1000);
     return () => clearInterval(t);
-  }, [countdown]);
+  }, [countdown > 0, fetchStatus]);
 
   const handleWork = async () => {
     if (!token || loading || (status && !status.canWork)) return;
@@ -64,8 +62,7 @@ const Work = () => {
     } catch (err) {
       const msg = err.response?.data?.message || 'Failed to work';
       toast.error(msg);
-      if (err.response?.data?.cooldownRemaining) {
-        countdownRef.current = err.response.data.cooldownRemaining;
+      if (err.response?.data?.cooldownRemaining != null) {
         setCountdown(err.response.data.cooldownRemaining);
       }
       fetchStatus();

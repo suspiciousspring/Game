@@ -5,6 +5,8 @@ const { Op } = require('sequelize'); // Import Op here
 const User = require('../models/User');
 const Territory = require('../models/Territory');
 const Alliance = require('../models/Alliance');
+const { isDisplayNameAllowed } = require('../config/allianceBlacklist');
+const { tickUserDissent } = require('../services/dissentTick');
 
 const router = express.Router();
 
@@ -21,6 +23,15 @@ function normalizeResources(resources) {
     lumber: typeof r.lumber === 'number' ? r.lumber : 0,
     supplies: typeof r.supplies === 'number' ? r.supplies : 0,
     essence: typeof r.essence === 'number' ? r.essence : 0
+  };
+}
+
+function normalizeWeapons(w) {
+  const o = w && typeof w === 'object' ? w : {};
+  return {
+    rifle: Math.max(0, Math.floor(Number(o.rifle) || 0)),
+    artillery: Math.max(0, Math.floor(Number(o.artillery) || 0)),
+    missile: Math.max(0, Math.floor(Number(o.missile) || 0))
   };
 }
 
@@ -80,10 +91,12 @@ router.post('/register', async (req, res) => {
       level: user.level,
       career: user.career,
       resources: normalizeResources(user.resources),
+      weapons: normalizeWeapons(user.weapons),
       currentTerritoryId: user.currentTerritoryId,
       skills: user.skills,
       stats: user.stats,
-      achievements: user.achievements || []
+      achievements: user.achievements || [],
+      dissent: typeof user.dissent === 'number' ? user.dissent : 0
     };
 
     res.status(201).json({
@@ -122,12 +135,14 @@ router.post('/demo-login', async (req, res) => {
       level: user.level,
       career: user.career,
       resources: normalizeResources(user.resources),
+      weapons: normalizeWeapons(user.weapons),
       currentTerritoryId: user.currentTerritoryId,
       country: user.country,
       skills: user.skills,
       stats: user.stats,
       avatar: user.avatar,
-      achievements: user.achievements || []
+      achievements: user.achievements || [],
+      dissent: typeof user.dissent === 'number' ? user.dissent : 0
     };
     res.json({ message: 'Demo login successful', token, user: userResponse });
   } catch (error) {
@@ -165,6 +180,7 @@ router.post('/login', async (req, res) => {
 
     // Update last active
     user.lastActive = new Date();
+    tickUserDissent(user);
     await user.save();
 
     // Generate JWT token
@@ -182,11 +198,13 @@ router.post('/login', async (req, res) => {
       level: user.level,
       career: user.career,
       resources: normalizeResources(user.resources),
+      weapons: normalizeWeapons(user.weapons),
       currentTerritoryId: user.currentTerritoryId,
       country: user.country,
       skills: user.skills,
       stats: user.stats,
-      avatar: user.avatar
+      avatar: user.avatar,
+      dissent: typeof user.dissent === 'number' ? user.dissent : 0
     };
 
     res.json({
@@ -234,6 +252,9 @@ router.get('/me', authenticateToken, async (req, res) => {
       return res.status(404).json({ message: 'User not found' });
     }
 
+    tickUserDissent(user);
+    await user.save();
+
     const userResponse = {
       id: user.id,
       username: user.username,
@@ -241,8 +262,11 @@ router.get('/me', authenticateToken, async (req, res) => {
       level: user.level,
       career: user.career,
       resources: normalizeResources(user.resources),
+      weapons: normalizeWeapons(user.weapons),
       currentTerritoryId: user.currentTerritoryId,
       country: user.country,
+      countryName: user.countryName,
+      countryColor: user.countryColor,
       ownedTerritories: user.ownedTerritories,
       alliance: user.alliance,
       skills: user.skills,
@@ -251,7 +275,8 @@ router.get('/me', authenticateToken, async (req, res) => {
       settings: user.settings,
       faction: user.faction,
       politicalPositions: user.politicalPositions,
-      achievements: user.achievements || []
+      achievements: user.achievements || [],
+      dissent: typeof user.dissent === 'number' ? user.dissent : 0
     };
 
     res.json({ user: userResponse });
@@ -265,7 +290,7 @@ router.get('/me', authenticateToken, async (req, res) => {
 // Update user profile
 router.put('/profile', authenticateToken, async (req, res) => {
   try {
-    const { avatar, settings } = req.body;
+    const { avatar, settings, countryName, countryColor } = req.body;
     const user = await User.findByPk(req.userId);
 
     if (!user) {
@@ -275,6 +300,14 @@ router.put('/profile', authenticateToken, async (req, res) => {
     // Update allowed fields
     if (avatar) user.avatar = avatar;
     if (settings) user.settings = { ...user.settings, ...settings };
+    if (countryName !== undefined) {
+      const newCountryName = countryName === '' ? null : (countryName || null);
+      if (newCountryName != null && newCountryName !== '' && !isDisplayNameAllowed(newCountryName)) {
+        return res.status(400).json({ message: 'Country name is not allowed' });
+      }
+      user.countryName = newCountryName;
+    }
+    if (countryColor !== undefined) user.countryColor = countryColor === '' ? null : (countryColor || null);
 
     await user.save();
 

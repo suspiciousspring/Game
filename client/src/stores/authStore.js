@@ -110,6 +110,9 @@ const useAuthStore = create(
         if (userData.resources && typeof userData.resources === 'object') {
           next.resources = { ...(current.resources || {}), ...userData.resources };
         }
+        if (userData.weapons && typeof userData.weapons === 'object') {
+          next.weapons = { ...(current.weapons || {}), ...userData.weapons };
+        }
         set({ user: next });
       },
 
@@ -199,7 +202,7 @@ const useAuthStore = create(
       // Claim additional province (for a fee). Arg: countryName string or { countryName, provinceName }
       claimProvince: async (arg) => {
         const payload = typeof arg === 'object' && arg !== null
-          ? { countryName: arg.countryName, provinceName: arg.provinceName, adm1Code: arg.adm1Code }
+          ? { countryName: arg.countryName, provinceName: arg.provinceName, adm1Code: arg.adm1Code, forAlliance: arg.forAlliance }
           : { countryName: arg };
         try {
           const response = await axios.post(`${get().getApiBaseUrl()}/game/claim-province`, payload, {

@@ -10,7 +10,9 @@ const PlayerProfile = () => {
     username: user?.username || '',
     bio: user?.bio || 'No bio yet...',
     avatar: user?.avatar || 'default-avatar.png',
-    career: user?.career || 'soldier'
+    career: user?.career || 'soldier',
+    countryName: user?.countryName || '',
+    countryColor: user?.countryColor || '#00d4ff'
   });
 
   const refreshUser = useCallback(async () => {
@@ -44,10 +46,12 @@ const PlayerProfile = () => {
         username: user.username ?? prev.username,
         bio: user.bio ?? prev.bio,
         avatar: user.avatar ?? prev.avatar,
-        career: user.career ?? prev.career
+        career: user.career ?? prev.career,
+        countryName: user.countryName ?? prev.countryName ?? '',
+        countryColor: user.countryColor ?? prev.countryColor ?? '#00d4ff'
       }));
     }
-  }, [user?.username, user?.bio, user?.avatar, user?.career]);
+  }, [user?.username, user?.bio, user?.avatar, user?.career, user?.countryName, user?.countryColor]);
 
   const careers = [
     { id: 'soldier', name: 'Soldier', color: '#ff6b60' },
@@ -59,8 +63,13 @@ const PlayerProfile = () => {
   const ACHIEVEMENT_DEFS = [
     { id: 'first_territory', name: 'First Territory', description: 'Claimed your first territory', icon: '🏛️' },
     { id: 'first_build', name: 'First Build', description: 'Built your first building', icon: '🏗️' },
-    { id: 'core_level_2', name: 'Core Growth', description: 'Leveled up your Core to level 2', icon: '⚡' },
-    { id: 'alliance_leader', name: 'Alliance Leader', description: 'Formed an alliance', icon: '⚔️' }
+    { id: 'alliance_joined', name: 'Alliance Member', description: 'Joined an alliance', icon: '⚔️' },
+    { id: 'territories_1', name: 'Landowner', description: 'Claimed 1 territory', icon: '🏛️' },
+    { id: 'territories_5', name: 'Expansion', description: 'Claimed 5 territories', icon: '🗺️' },
+    { id: 'territories_10', name: 'Regional Power', description: 'Claimed 10 territories', icon: '🏰' },
+    { id: 'territories_50', name: 'Continental', description: 'Claimed 50 territories', icon: '🌍' },
+    { id: 'territories_100', name: 'Empire', description: 'Claimed 100 territories', icon: '👑' },
+    ...Array.from({ length: 19 }, (_, i) => ({ id: 'core_level_' + (i + 2), name: 'Core Level ' + (i + 2), description: 'Upgraded Core to level ' + (i + 2), icon: '⚡' }))
   ];
   const earnedIds = Array.isArray(user?.achievements) ? user.achievements : [];
   const achievements = ACHIEVEMENT_DEFS.map((a) => ({ ...a, earned: earnedIds.includes(a.id) }));
@@ -137,6 +146,50 @@ const PlayerProfile = () => {
                     <option key={career.id} value={career.id}>{career.name}</option>
                   ))}
                 </select>
+              </div>
+              <div>
+                <label style={{ fontSize: '12px', color: '#ccc', display: 'block', marginBottom: '4px' }}>Country name (on map):</label>
+                <input
+                  type="text"
+                  placeholder="Display name for your territories"
+                  value={profileData.countryName}
+                  onChange={(e) => setProfileData(prev => ({ ...prev, countryName: e.target.value }))}
+                  style={{
+                    width: '100%',
+                    background: '#16213e',
+                    border: '1px solid #0f3460',
+                    borderRadius: '4px',
+                    padding: '6px 8px',
+                    color: '#fff',
+                    fontSize: '12px'
+                  }}
+                />
+              </div>
+              <div>
+                <label style={{ fontSize: '12px', color: '#ccc', display: 'block', marginBottom: '4px' }}>Map color (hex):</label>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <input
+                    type="color"
+                    value={profileData.countryColor?.startsWith('#') ? profileData.countryColor : '#00d4ff'}
+                    onChange={(e) => setProfileData(prev => ({ ...prev, countryColor: e.target.value }))}
+                    style={{ width: 40, height: 28, padding: 0, border: 'none', cursor: 'pointer', background: 'transparent' }}
+                  />
+                  <input
+                    type="text"
+                    placeholder="#00d4ff"
+                    value={profileData.countryColor}
+                    onChange={(e) => setProfileData(prev => ({ ...prev, countryColor: e.target.value || '#00d4ff' }))}
+                    style={{
+                      flex: 1,
+                      background: '#16213e',
+                      border: '1px solid #0f3460',
+                      borderRadius: '4px',
+                      padding: '6px 8px',
+                      color: '#fff',
+                      fontSize: '12px'
+                    }}
+                  />
+                </div>
               </div>
               <div style={{ display: 'flex', gap: '8px', marginTop: '8px' }}>
                 <button

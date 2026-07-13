@@ -93,9 +93,20 @@ const User = sequelize.define('User', {
     allowNull: true
   },
   
-  // Country ownership
+  // Country ownership (geographic first-claim country)
   country: {
     type: DataTypes.STRING,
+    allowNull: true
+  },
+
+  // Display "country name" for map/territories (separate from username)
+  countryName: {
+    type: DataTypes.STRING(64),
+    allowNull: true
+  },
+  // Hex color for map (e.g. #00d4ff)
+  countryColor: {
+    type: DataTypes.STRING(20),
     allowNull: true
   },
   
@@ -186,6 +197,26 @@ const User = sequelize.define('User', {
   achievements: {
     type: DataTypes.JSON,
     defaultValue: []
+  },
+
+  // Combat weapons inventory (used in province battles during war)
+  weapons: {
+    type: DataTypes.JSON,
+    defaultValue: {
+      rifle: 0,
+      artillery: 0,
+      missile: 0
+    }
+  },
+
+  /** Builds over time (0–100). High dissent lets distant / landless players open sieges vs valid war targets */
+  dissent: {
+    type: DataTypes.FLOAT,
+    defaultValue: 0
+  },
+  lastDissentTickAt: {
+    type: DataTypes.DATE,
+    allowNull: true
   }
 }, {
   timestamps: true,
@@ -236,6 +267,10 @@ User.associate = (models) => {
   User.belongsTo(models.Territory, { as: 'currentTerritory', foreignKey: 'currentTerritoryId' });
   User.belongsTo(models.Alliance, { as: 'alliance', foreignKey: 'allianceId' });
   User.hasMany(models.Territory, { as: 'ownedTerritories', foreignKey: 'ownerId' });
+  if (models.War) {
+    User.hasMany(models.War, { as: 'warsAsAttacker', foreignKey: 'attackerId' });
+    User.hasMany(models.War, { as: 'warsAsDefender', foreignKey: 'defenderId' });
+  }
 };
 
 module.exports = User; 

@@ -16,6 +16,7 @@ const TerritoryView = ({ provincesFromParent, initialSelectedId, readOnly, onBac
   const [donateFood, setDonateFood] = useState('');
   const [donateTech, setDonateTech] = useState('');
   const [donateLoading, setDonateLoading] = useState(false);
+  const [mandateLoading, setMandateLoading] = useState(false);
 
   const fetchProvinces = React.useCallback(async () => {
     if (!token) return;
@@ -92,7 +93,8 @@ const TerritoryView = ({ provincesFromParent, initialSelectedId, readOnly, onBac
         loyalty: t.population?.loyalty || 0,
         resources: t.resources || {},
         production: t.production || {},
-        buildings: t.buildings || []
+        buildings: t.buildings || [],
+        mandateAllianceId: t.mandateAllianceId ?? null
       };
     }
     if (!selectedTerritoryId || ownedProvinces.length === 0) return null;
@@ -106,7 +108,8 @@ const TerritoryView = ({ provincesFromParent, initialSelectedId, readOnly, onBac
       loyalty: t.population?.loyalty || 0,
       resources: t.resources || {},
       production: t.production || {},
-      buildings: t.buildings || []
+      buildings: t.buildings || [],
+      mandateAllianceId: t.mandateAllianceId ?? null
     };
   }, [ownedProvinces, selectedTerritoryId, singleTerritory]);
 
@@ -303,9 +306,12 @@ const TerritoryView = ({ provincesFromParent, initialSelectedId, readOnly, onBac
         <div style={{ marginBottom: '20px' }}>
           <h5 style={{ color: '#fff', margin: '0 0 12px 0', fontSize: '14px' }}>Territory Overview</h5>
           <div style={{ background: '#16213e', padding: '12px', borderRadius: '6px', marginBottom: '12px' }}>
-            <div style={{ marginBottom: '8px' }}>
+            <div style={{ marginBottom: '8px', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               <span style={{ fontSize: '12px', color: '#ccc' }}>Name: </span>
               <span style={{ fontSize: '12px', color: '#00d4ff', fontWeight: 'bold' }}>{territoryData.name}</span>
+              {territoryData.mandateAllianceId && (
+                <span style={{ fontSize: '10px', background: '#0f3460', color: '#4ecdc4', padding: '2px 8px', borderRadius: 4 }}>Alliance mandate</span>
+              )}
             </div>
             <div style={{ marginBottom: '8px' }}>
               <span style={{ fontSize: '12px', color: '#ccc' }}>Type: </span>
@@ -390,11 +396,57 @@ const TerritoryView = ({ provincesFromParent, initialSelectedId, readOnly, onBac
           </div>
         )}
 
+        {/* Mandate: share territory output with alliance (only when managing own territory and in alliance) */}
+        {!readOnly && !singleTerritoryId && territoryData && user?.allianceId && (
+          <div style={{ marginBottom: '20px' }}>
+            <h5 style={{ color: '#fff', margin: '0 0 12px 0', fontSize: '14px' }}>Alliance mandate</h5>
+            <p style={{ fontSize: '11px', color: '#888', margin: '0 0 8px 0' }}>
+              {territoryData.mandateAllianceId
+                ? 'This territory is shared with your alliance. When you gather, 15% of its output is split equally among all members.'
+                : 'Designate this territory as an alliance mandate so a small share of its gathered output goes to each alliance member (scaled by member count).'}
+            </p>
+            <button
+              disabled={mandateLoading}
+              onClick={async () => {
+                const set = !territoryData.mandateAllianceId;
+                setMandateLoading(true);
+                try {
+                  const res = await axios.post(
+                    `${apiBaseUrl}/game/territory/${territoryData.id}/set-mandate`,
+                    { set },
+                    { headers: { Authorization: `Bearer ${token}` } }
+                  );
+                  if (res.data.territory) {
+                    const list = ownedProvinces.map(p => p.id === territoryData.id ? { ...p, mandateAllianceId: res.data.territory.mandateAllianceId } : p);
+                    setOwnedProvinces(list);
+                  }
+                  toast.success(res.data.message || (set ? 'Territory set as mandate' : 'Mandate removed'));
+                } catch (err) {
+                  toast.error(err.response?.data?.message || 'Failed to update mandate');
+                } finally {
+                  setMandateLoading(false);
+                }
+              }}
+              style={{
+                background: territoryData.mandateAllianceId ? '#555' : '#0f3460',
+                color: '#fff',
+                border: '1px solid #00d4ff',
+                borderRadius: 4,
+                padding: '6px 12px',
+                fontSize: 12,
+                cursor: mandateLoading ? 'not-allowed' : 'pointer'
+              }}
+            >
+              {mandateLoading ? '...' : territoryData.mandateAllianceId ? 'Remove mandate' : 'Designate as alliance mandate'}
+            </button>
+          </div>
+        )}
+
         {/* Territory storage (not your spending pool) */}
         {territoryData.resources && Object.keys(territoryData.resources).length > 0 && (
           <div style={{ marginBottom: '20px' }}>
             <h5 style={{ color: '#fff', margin: '0 0 12px 0', fontSize: '14px' }}>Territory storage & production</h5>
-            <p style={{ fontSize: '11px', color: '#888', margin: '0 0 8px 0' }}>Buildings cost from your inventory (top bar).</p>
+            <p style={{ fontSize: '11px', color: '#888', margin: '0 0 8px 0' }}>Buildings cost from your inventory (bottom left).</p>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
               {Object.entries(territoryData.resources).map(([resource, amount]) => (
                 <div key={resource} style={{ background: '#16213e', padding: '8px', borderRadius: '4px', textAlign: 'center' }}>

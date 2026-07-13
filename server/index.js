@@ -1,4 +1,5 @@
 const express = require('express');
+const path = require('path');
 const http = require('http');
 const socketIo = require('socket.io');
 const cors = require('cors');
@@ -19,9 +20,11 @@ const SocketManager = require('./services/SocketManager');
 const User = require('./models/User');
 const Territory = require('./models/Territory');
 const Alliance = require('./models/Alliance');
+const War = require('./models/War');
+const ProvinceBattle = require('./models/ProvinceBattle');
 
 // Set up associations
-const models = { User, Territory, Alliance };
+const models = { User, Territory, Alliance, War, ProvinceBattle };
 Object.values(models).forEach(model => {
   if (model.associate) {
     model.associate(models);
@@ -30,7 +33,7 @@ Object.values(models).forEach(model => {
 
 const app = express();
 app.use(cors()); // Enable CORS for all origins
-app.use(express.json()); // Enable JSON body parsing
+app.use(express.json({ limit: '10mb' })); // JSON body (e.g. alliance flag base64)
 
 // Top-level logging middleware
 app.use((req, res, next) => {
@@ -61,9 +64,12 @@ const limiter = rateLimit({
 });
 app.use(limiter);
 
-// Body parsing middleware
-app.use(express.json({ limit: '10mb' }));
-app.use(express.urlencoded({ extended: true }));
+// URL-encoded body (already have JSON above with 10mb limit)
+app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+
+// Static uploads (alliance flags, etc.)
+const uploadsPath = path.join(__dirname, 'public', 'uploads');
+app.use('/uploads', express.static(uploadsPath));
 
 // Routes
 app.use('/api/auth', authRoutes);

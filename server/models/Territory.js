@@ -157,6 +157,18 @@ const Territory = sequelize.define('Territory', {
   ownerId: {
     type: DataTypes.INTEGER,
     allowNull: true
+  },
+
+  // Alliance mandate: when set, a portion of this territory's gathered output is shared with alliance members
+  mandateAllianceId: {
+    type: DataTypes.INTEGER,
+    allowNull: true
+  },
+
+  // When set, territory is collectively owned by this alliance (ownerId null; display name = alliance name)
+  allianceOwnerId: {
+    type: DataTypes.INTEGER,
+    allowNull: true
   }
 }, {
   timestamps: true
@@ -299,7 +311,12 @@ Territory.seedCountriesAndProvinces = async function() {
 // Associations
 Territory.associate = (models) => {
   Territory.belongsTo(models.User, { as: 'owner', foreignKey: 'ownerId' });
+  Territory.belongsTo(models.Alliance, { as: 'mandateAlliance', foreignKey: 'mandateAllianceId' });
+  Territory.belongsTo(models.Alliance, { as: 'allianceOwner', foreignKey: 'allianceOwnerId' });
   Territory.hasMany(models.User, { as: 'residents', foreignKey: 'currentTerritoryId' });
+  if (models.ProvinceBattle) {
+    Territory.hasMany(models.ProvinceBattle, { as: 'provinceBattles', foreignKey: 'territoryId' });
+  }
 };
 
 module.exports = Territory; 

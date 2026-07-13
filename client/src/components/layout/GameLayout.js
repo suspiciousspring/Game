@@ -17,7 +17,8 @@ import {
   FiBriefcase,
   FiPackage,
   FiCpu,
-  FiLayers
+  FiLayers,
+  FiCrosshair
 } from 'react-icons/fi';
 import { useAuthStore } from '../../stores/authStore';
 import { useGameStore } from '../../stores/gameStore';
@@ -33,6 +34,8 @@ import Notifications from '../game/Notifications';
 import Settings from '../game/Settings';
 import CountryManagement from '../game/CountryManagement';
 import Work from '../game/Work';
+import Alliance from '../game/Alliance';
+import War from '../game/War';
 
 const pulse = keyframes`
   0%, 100% { opacity: 1; }
@@ -314,6 +317,7 @@ const GameLayout = () => {
     { id: 'map', label: 'World Map', icon: FiMap },
     { id: 'work', label: 'Work', icon: FiBriefcase },
     { id: 'nexus', label: 'Core', icon: FiZap },
+    { id: 'alliance', label: 'Alliance', icon: FiUsers },
     { id: 'profile', label: 'Profile', icon: FiUser },
     { id: 'country', label: 'Manage Country', icon: FiLayers },
     { id: 'chat', label: 'Chat', icon: FiMessageSquare },
@@ -504,6 +508,8 @@ const GameLayout = () => {
               >
                 {activeTab === 'work' && <Work />}
                 {activeTab === 'nexus' && <NexusCore />}
+                {activeTab === 'alliance' && <Alliance />}
+                {activeTab === 'war' && <War />}
                 {activeTab === 'profile' && <PlayerProfile />}
                 {activeTab === 'country' && (
                   <CountryManagement

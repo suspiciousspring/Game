@@ -28,18 +28,6 @@ function Game() {
     };
   }, [token, initializeGame, disconnectGame]);
 
-  // Update user resources when game state updates
-  useEffect(() => {
-    const interval = setInterval(async () => {
-      if (isConnected && user) {
-        // Resources are automatically updated via socket events
-        // This is just a placeholder for any additional updates needed
-      }
-    }, 30000); // Check every 30 seconds
-
-    return () => clearInterval(interval);
-  }, [isConnected, user]);
-
   const handleLogout = () => {
     disconnectGame();
     logout();
